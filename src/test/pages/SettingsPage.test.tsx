@@ -32,7 +32,8 @@ vi.mock('../../hooks/useTasks', () => ({
 
 vi.mock('@tauri-apps/api/app', () => ({
   getName: vi.fn().mockResolvedValue('TodoFlow'),
-  getVersion: vi.fn().mockResolvedValue('0.10.0'),
+  // 与构建时注入的版本一致:关于页在运行时版本读回来之前先显示注入的那个,改版本号时这里不用跟着改
+  getVersion: vi.fn().mockResolvedValue(__APP_VERSION__),
   getTauriVersion: vi.fn().mockResolvedValue('2.11.0'),
 }));
 
@@ -83,7 +84,7 @@ describe('SettingsPage 分组导航', () => {
     expect(screen.getByText('启用快捷键')).toBeInTheDocument();
 
     openTab('关于');
-    expect(screen.getByTestId('about-version-badge')).toHaveTextContent('v0.10.0');
+    expect(screen.getByTestId('about-version-badge')).toHaveTextContent(`v${__APP_VERSION__}`);
   });
 });
 
@@ -222,7 +223,7 @@ describe('SettingsPage 关于区', () => {
 
     renderWithProviders(<SettingsPage initialSection="about" />);
     expect(await screen.findByText('Tauri v2.11.0')).toBeInTheDocument();
-    expect(screen.getByTestId('about-version-badge')).toHaveTextContent('v0.10.0');
+    expect(screen.getByTestId('about-version-badge')).toHaveTextContent(`v${__APP_VERSION__}`);
     expect(screen.getByText('MIT License')).toBeInTheDocument();
     expect(screen.getByText('com.todoflow.desktop')).toBeInTheDocument();
 
@@ -233,7 +234,7 @@ describe('SettingsPage 关于区', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '复制版本信息' }));
     await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('TodoFlow v0.10.0'));
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`TodoFlow v${__APP_VERSION__}`));
     });
   });
 });
