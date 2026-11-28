@@ -389,6 +389,8 @@ ALL dropdowns/popups MUST use `<Portal>` + `fixed` positioning with `getBounding
 
 这条不是风格偏好：侧边栏（玻璃主题下带 `backdrop-filter`）是独立的层叠上下文，放在它里面的 `absolute` 浮层会被后面的导航项盖住，点击也落到导航上（2026-11-24 工作区切换菜单实测）。另外玻璃主题会改写 `bg-white` / `dark:bg-[#1E1E32]`，浮层的表面样式要单独处理，见 `components/workspace/popupSurface.ts`。
 
+**盖住全屏的层里再弹出的菜单必须压过这一层**：层级只在各自的层叠上下文里比，`Portal` 把菜单挂到 `body` 上并不会自动在上面。普通页面里的菜单是遮罩 `z-40` + 菜单 `z-50`；从全屏层里弹出的要高于那一层——便签墙展开详情是 `z-[250]`，里面的日期选择和标签选择都是 `z-[260]` / `z-[270]`。标签选择曾沿用通用的 40/50，按钮点了有反应、菜单却压在详情底下看不见也点不到，标签加不上也换不了（v0.7.0 起就有，2026-11-28 用户报告后修掉）。守护测试：`src/test/components/ExpandedNote.test.tsx`。
+
 菜单里的行要写成块级（`flex` 或 `block`）。行是默认的行内块 `<button>` 时，浏览器会把浮层的“内容宽度”算成所有行并排：搜索页的标签下拉曾被撑到 628px，提醒下拉会被撑到窗口边缘（2026-11-27）。`drops` 场景会记下每个浮层按内容量出来的宽度。
 
 ### TanStack Query Invalidation
