@@ -234,8 +234,9 @@ export function ExpandedNote({ task, colors, colorIdx, rotation, onClose, isDark
             </button>
             {showTagPicker && (
               <Portal>
-                <div className="fixed inset-0 z-40" onClick={() => setShowTagPicker(false)} />
-                <div className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[160px]"
+                {/* 菜单挂在 body 上,要压过详情层的 z-[250] 才看得见、点得到(与日期选择同一层) */}
+                <div className="fixed inset-0 z-[260]" onClick={() => setShowTagPicker(false)} />
+                <div className="fixed z-[270] popover-surface border rounded-xl shadow-xl py-1 min-w-[160px]"
                   style={menuPos ?? { top: 0, left: 0 }}>
                   {tags?.map((t) => {
                     const active = localTagIds.includes(t.id);
