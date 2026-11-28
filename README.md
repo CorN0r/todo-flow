@@ -15,7 +15,7 @@
 
 运行安装包：
 
-- `TodoFlow_0.10.0_x64-setup.exe`（NSIS）
+- `TodoFlow_0.10.1_x64-setup.exe`（NSIS）
 
 安装后通过桌面快捷方式或开始菜单启动。
 
