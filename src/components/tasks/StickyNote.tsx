@@ -12,7 +12,22 @@ import { stripHtml } from '../../lib/html';
 
 interface StickyNoteProps {
   task: Task;
-  colors: { bg: string; border: string; darkBg: string; darkBorder: string };
+  colors: {
+    bg: string;
+    border: string;
+    darkBg: string;
+    darkBorder: string;
+    accent?: string;
+    darkAccent?: string;
+    divider?: string;
+    darkDivider?: string;
+    glassBg?: string;
+    glassBorder?: string;
+    tape?: string;
+    darkTape?: string;
+    topGlow?: string;
+    darkTopGlow?: string;
+  };
   rotation: number;
   isExpanded?: boolean;
   onExpand?: () => void;
@@ -33,7 +48,6 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
   const createTask = useCreateTask();
   const toggleMyDay = useToggleMyDay();
 
-  const [isHovered, setIsHovered] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; rawX: number; rawY: number } | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -43,7 +57,7 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
     if (selectedTaskIds.has(task.id)) setSelectedTaskId(null);
     deleteTask.mutate(task.id);
     toast.success(
-      () => (<span>任务已删除 &middot; <button onClick={async () => { const parent = await createTask.mutateAsync({ title: deleted.title, description: deleted.description, priority: deleted.priority, due_date: deleted.due_date || undefined, tag_ids: deleted.tag_ids, parent_task_id: deleted.parent_task_id || undefined }); for (const child of deletedChildren) { await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id }); } toast.dismiss(); }} className="font-bold text-[#1B2A4A] hover:text-[#0F1A2E] rounded px-1.5 py-0.5 text-xs">撤销</button></span>),
+      () => (<span>任务已删除 &middot; <button onClick={async () => { const parent = await createTask.mutateAsync({ title: deleted.title, description: deleted.description, priority: deleted.priority, due_date: deleted.due_date || undefined, tag_ids: deleted.tag_ids, parent_task_id: deleted.parent_task_id || undefined }); for (const child of deletedChildren) { await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id }); } toast.dismiss(); }} className="font-semibold underline underline-offset-2 px-1 text-xs">撤销</button></span>),
       { duration: 8000 },
     );
     setContextMenu(null);
@@ -65,7 +79,6 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
     return () => document.removeEventListener('mousedown', close);
   }, [contextMenu]);
 
-  // 测量菜单实际尺寸并调整位置
   useLayoutEffect(() => {
     if (!contextMenu || !menuRef.current) return;
     const menu = menuRef.current;
@@ -90,86 +103,140 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
     setContextMenu({ x: e.clientX, y: e.clientY, rawX: e.clientX, rawY: e.clientY });
   };
 
-  const bg = isDark ? colors.darkBg : colors.bg;
-  const border = isDark ? colors.darkBorder : colors.border;
+  const isGlass = theme === 'glass';
+  const surfaceBg = isGlass
+    ? (colors.glassBg || 'rgba(255,255,255,0.06)')
+    : (isDark ? colors.darkBg : colors.bg);
+  const border = isGlass
+    ? (colors.glassBorder || colors.darkBorder)
+    : (isDark ? colors.darkBorder : colors.border);
+  const dividerColor = isDark
+    ? (colors.darkDivider || 'var(--line-hairline)')
+    : (colors.divider || 'var(--line-hairline)');
+  const fallbackAccent = (isDark ? colors.darkAccent : colors.accent) || colors.accent;
+  const tapeBg = (isDark ? colors.darkTape : colors.tape)
+    || (fallbackAccent ? `color-mix(in srgb, ${fallbackAccent} 62%, transparent)` : (isDark ? 'rgba(255, 255, 255, 0.24)' : 'rgba(20, 20, 19, 0.14)'));
+  const tapeEdge = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.42)';
+  const tapeTilt = rotation || -1.2;
+  const menuItemCls = 'w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-150';
 
-  // 光感渐变叠加层 — 模拟光线从左上角照射在便签纸上的微光效果
-  const glowOverlay = isDark
-    ? 'linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.03) 30%, rgba(255,255,255,0) 55%, rgba(0,0,0,0.04) 100%)'
-    : 'linear-gradient(135deg, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0.18) 30%, rgba(255,255,255,0) 55%, rgba(0,0,0,0.03) 100%)';
+  const hasMeta = task.priority > 0 || !!task.my_day_date || !!task.due_date || (task.children_count || 0) > 0;
 
   return (
     <div
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
       onClick={() => {
         if (selectionMode) { toggleTaskSelection(task.id); return; }
         onExpand?.();
       }}
       onContextMenu={handleContextMenu}
       className={cn(
-        'rounded-lg border cursor-pointer transition-all duration-200 select-none',
-        'hover:shadow-lg hover:-translate-y-0.5',
-        task.is_completed && 'opacity-40',
-        task.is_suspended && 'opacity-50 grayscale',
-        task.is_abandoned && 'opacity-40 grayscale',
-        isSelected && 'ring-2 ring-[#7C72F6] ring-inset ring-offset-0',
+        'relative pt-1.5 flex flex-col cursor-pointer select-none transition-[transform,filter,opacity] duration-150 ease-out hover:-translate-y-0.5',
+        task.is_completed && 'opacity-55 saturate-50',
+        task.is_suspended && 'opacity-60 saturate-50',
+        task.is_abandoned && 'opacity-45 saturate-50',
       )}
-      style={{
-        background: `${glowOverlay}, ${task.is_completed ? (isDark ? colors.darkBg + '80' : colors.bg + '60') : bg}`,
-        borderColor: task.is_completed ? (isDark ? colors.darkBorder + '60' : colors.border + '50') : border,
-        padding: '12px 14px',
-        transform: `rotate(${rotation}deg)${isHovered ? ' scale(1.02)' : ''}`,
-        boxShadow: isHovered ? '0 4px 16px rgba(0,0,0,0.1)' : '0 1px 4px rgba(0,0,0,0.06)',
-      }}
     >
-      {/* Selection checkbox */}
-      {selectionMode && (
-        <div className="absolute top-2 right-2">
-          <div className={cn('w-4 h-4 rounded border-2 flex items-center justify-center transition-colors',
-            isSelected ? 'bg-[#7C72F6] border-[#7C72F6] text-white' : 'border-[#D1D5DB] bg-white/80')}>
-            {isSelected && <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+      {/* Subtle tilted mini Washi masking tape straddling the top edge */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-[1px] z-10 w-[48px] h-[11px] washi-tape"
+        style={{
+          transform: `translateX(-50%) rotate(${tapeTilt}deg)`,
+          background: tapeBg,
+          borderTop: `1px solid ${tapeEdge}`,
+          borderBottom: `1px solid ${tapeEdge}`,
+          boxShadow: isDark ? '0 2px 5px rgba(0, 0, 0, 0.24)' : '0 1px 3px rgba(30, 24, 14, 0.12)',
+        }}
+      />
+
+      <div
+        className={cn(
+          'relative flex-1 rounded-xl border overflow-hidden flex flex-col transition-[border-color,box-shadow] duration-150 ease-out',
+          isGlass && 'backdrop-blur-[14px]',
+          isSelected && 'ring-1 ring-[var(--ink-primary)]',
+        )}
+        style={{
+          background: surfaceBg,
+          borderColor: border,
+          boxShadow: isDark
+            ? '0 3px 12px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.07)'
+            : '0 2px 6px rgba(30, 28, 24, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.55)',
+        }}
+      >
+      <div className="px-4 pt-4 pb-3.5 flex-1 flex flex-col">
+        {selectionMode && (
+          <div className="absolute top-3 right-3">
+            <div className={cn(
+              'w-4 h-4 rounded-[4px] border-[1.5px] flex items-center justify-center transition-colors',
+              isSelected
+                ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-primary-ink)]'
+                : 'border-[var(--line-strong)] bg-[var(--surface-elevated)]',
+            )}>
+              {isSelected && <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+            </div>
           </div>
+        )}
+
+        {/* Title */}
+        <div className="flex items-start gap-1.5 mb-1.5 pr-4">
+          {task.is_pinned && <Pin size={12} strokeWidth={1.75} className="text-[var(--ink-secondary)] mt-1 shrink-0" />}
+          <span className={cn(
+            'text-[14px] font-semibold tracking-[-0.01em] leading-snug flex-1 break-words text-[var(--ink-primary)]',
+            task.is_completed && 'line-through text-[var(--ink-secondary)] font-normal',
+          )}>
+            {task.title}
+          </span>
         </div>
-      )}
 
-      {/* Title */}
-      <div className="flex items-start gap-2 mb-2">
-        {task.is_pinned && <span className="text-[#7C72F6] text-[10px]" title="置顶">📌</span>}
-        <span className={cn('text-[14px] font-semibold leading-snug flex-1 break-all',
-          task.is_completed && 'line-through opacity-70',
-          isDark ? 'text-[#e0d5b8]' : 'text-[#333]')}>
-          {task.title}
-        </span>
+        {/* Description preview */}
+        {task.description && (
+          <p className={cn(
+            'text-[12px] leading-relaxed line-clamp-2 mb-2',
+            isDark ? 'text-[var(--ink-primary)]/75' : 'text-[var(--ink-secondary)]',
+          )}>
+            {stripHtml(task.description)}
+          </p>
+        )}
+
+        <div className="flex-1" />
+
+        {/* Color-matched hairline meta footer */}
+        {hasMeta && (
+          <div
+            className="flex items-center gap-2.5 flex-wrap pt-2.5 mt-2 border-t"
+            style={{ borderColor: dividerColor }}
+          >
+            {task.priority > 0 && (
+              <span className={cn('text-[11px] flex items-center gap-1 font-medium', priorityColors[task.priority])}>
+                <Flag size={10.5} strokeWidth={1.75} />{priorityLabels[task.priority]}
+              </span>
+            )}
+            {task.my_day_date && (
+              <span className="text-[var(--signal-warning)] opacity-90" title="我的一天">
+                <Sun size={11.5} strokeWidth={1.75} />
+              </span>
+            )}
+            {task.due_date && (
+              <span className={cn(
+                'text-[11px] tabular-nums flex items-center gap-1',
+                overdue && !task.is_completed
+                  ? 'text-[var(--signal-danger)] font-medium'
+                  : (isDark ? 'text-[var(--ink-primary)]/70' : 'text-[var(--ink-tertiary)]'),
+              )}>
+                <Calendar size={10.5} strokeWidth={1.75} />{formatDate(task.due_date)}
+              </span>
+            )}
+            {(task.children_count || 0) > 0 && (
+              <span className={cn(
+                'ml-auto text-[11px] tabular-nums',
+                isDark ? 'text-[var(--ink-primary)]/70' : 'text-[var(--ink-tertiary)]',
+              )}>
+                {task.children?.filter(c => c.is_completed).length || 0}/{task.children_count}
+              </span>
+            )}
+          </div>
+        )}
       </div>
-
-      {/* Description preview */}
-      {task.description && (
-        <p className={cn('text-[11px] mb-2 line-clamp-2 leading-relaxed', task.is_completed && 'opacity-60', isDark ? 'text-[#9e947a]' : 'text-[#666]')}>
-          {stripHtml(task.description)}
-        </p>
-      )}
-
-      {/* Meta row */}
-      <div className="flex items-center gap-2 flex-wrap">
-        {task.priority > 0 && (
-          <span className={cn('text-[11px] flex items-center gap-0.5 font-medium', priorityColors[task.priority])}>
-            <Flag size={10} />{priorityLabels[task.priority]}
-          </span>
-        )}
-        {task.my_day_date && (
-          <span className="text-amber-500" title="我的一天"><Sun size={11} /></span>
-        )}
-        {task.due_date && (
-          <span className={cn('text-[11px] flex items-center gap-1', overdue ? 'text-red-500' : isDark ? 'text-[#9e947a]' : 'text-[#888]')}>
-            <Calendar size={10} />{formatDate(task.due_date)}
-          </span>
-        )}
-        {(task.children_count || 0) > 0 && (
-          <span className={cn('text-[10px] px-1.5 py-0.5 rounded-full', isDark ? 'bg-white/10 text-[#9e947a]' : 'bg-black/5 text-[#666]')}>
-            {task.children?.filter(c => c.is_completed).length || 0}/{task.children_count} 子任务
-          </span>
-        )}
       </div>
 
       {/* Context menu */}
@@ -177,60 +244,54 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
         <Portal>
           <div className="fixed inset-0 z-40" onClick={() => setContextMenu(null)} />
           <div ref={menuRef} style={{ left: contextMenu.x, top: contextMenu.y }}
-            className="fixed z-[200] popover-surface border rounded-lg shadow-xl py-1 w-[180px]"
+            className="fixed z-[200] popover-surface border rounded-xl p-1 w-[180px]"
             onClick={(e) => e.stopPropagation()}>
-            <div className="px-3 py-1.5 text-xs text-[#6B7280] border-b border-[#F3F4F6] dark:border-white/[0.07] mb-1 truncate" title={task.title}>{task.title}</div>
-            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_completed: !task.is_completed }); setContextMenu(null); }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors">
-              {task.is_completed ? <><RotateCcw size={15} className="text-[#6B7280]" /> 标记未完成</> : <><Check size={15} className="text-[#7C72F6]" /> 标记完成</>}
+            <div className="px-2.5 py-1.5 text-[11.5px] text-[var(--ink-tertiary)] border-b border-[var(--line-hairline)] mb-1 truncate" title={task.title}>{task.title}</div>
+            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_completed: !task.is_completed }); setContextMenu(null); }} className={menuItemCls}>
+              {task.is_completed ? <><RotateCcw size={14} className="text-[var(--ink-tertiary)]" /> 标记未完成</> : <><Check size={14} className="text-[var(--ink-primary)]" /> 标记完成</>}
             </button>
-            <button onClick={(e) => { e.stopPropagation(); const isMyDay = task.my_day_date === todayISO(); toggleMyDay(task, !isMyDay); toast.success(isMyDay ? '已移出我的一天' : '已加入我的一天'); setContextMenu(null); }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors">
-              {task.my_day_date === todayISO() ? <><SunDim size={15} className="text-[#6B7280]" /> 移出我的一天</> : <><Sun size={15} className="text-amber-500" /> 加入我的一天</>}
+            <button onClick={(e) => { e.stopPropagation(); const isMyDay = task.my_day_date === todayISO(); toggleMyDay(task, !isMyDay); toast.success(isMyDay ? '已移出我的一天' : '已加入我的一天'); setContextMenu(null); }} className={menuItemCls}>
+              {task.my_day_date === todayISO() ? <><SunDim size={14} className="text-[var(--ink-tertiary)]" /> 移出我的一天</> : <><Sun size={14} className="text-[var(--signal-warning)]" /> 加入我的一天</>}
             </button>
-            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_pinned: !task.is_pinned }); setContextMenu(null); }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors">
-              {task.is_pinned ? <><Pin size={15} className="text-[#7C72F6]" /> 取消置顶</> : <><Pin size={15} className="text-[#6B7280]" /> 置顶</>}
+            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_pinned: !task.is_pinned }); setContextMenu(null); }} className={menuItemCls}>
+              <Pin size={14} className={task.is_pinned ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-tertiary)]'} /> {task.is_pinned ? '取消置顶' : '置顶'}
             </button>
-            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_suspended: !task.is_suspended, is_abandoned: false }); setContextMenu(null); }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors">
-              {task.is_suspended ? <><Play size={15} className="text-[#6B7280]" /> 恢复</> : <><PauseCircle size={15} className="text-[#6B7280]" /> 挂起</>}
+            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_suspended: !task.is_suspended, is_abandoned: false }); setContextMenu(null); }} className={menuItemCls}>
+              {task.is_suspended ? <><Play size={14} className="text-[var(--ink-tertiary)]" /> 恢复</> : <><PauseCircle size={14} className="text-[var(--ink-tertiary)]" /> 挂起</>}
             </button>
-            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_abandoned: !task.is_abandoned, is_suspended: false }); setContextMenu(null); }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors">
-              {task.is_abandoned ? <><RotateCcw size={15} className="text-[#6B7280]" /> 重新激活</> : <><XCircle size={15} className="text-[#EF4444]" /> 放弃</>}
+            <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_abandoned: !task.is_abandoned, is_suspended: false }); setContextMenu(null); }} className={menuItemCls}>
+              {task.is_abandoned ? <><RotateCcw size={14} className="text-[var(--ink-tertiary)]" /> 重新激活</> : <><XCircle size={14} className="text-[var(--signal-danger)]" /> 放弃</>}
             </button>
-            <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(task.title); toast.success('已复制标题'); setContextMenu(null); }}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors">
-              <Copy size={15} className="text-[#6B7280]" /> 复制标题
+            <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(task.title); toast.success('已复制标题'); setContextMenu(null); }} className={menuItemCls}>
+              <Copy size={14} className="text-[var(--ink-tertiary)]" /> 复制标题
             </button>
-            <div className="border-t border-[#F3F4F6] dark:border-white/[0.07] mt-1 pt-1">
+            <div className="border-t border-[var(--line-hairline)] mt-1 pt-1">
               <button onClick={handleDeleteClick}
-                className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-red-50 text-red-600 transition-colors">
-                <Trash2 size={15} /> 删除
+                className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors">
+                <Trash2 size={14} /> 删除
               </button>
             </div>
           </div>
         </Portal>
       )}
 
-    {/* Delete confirm dialog */}
-    {showDeleteConfirm && (
-      <Portal>
-        <div className="fixed inset-0 z-[300] bg-black/40 flex items-center justify-center" onClick={() => setShowDeleteConfirm(false)}>
-          <div className="bg-white dark:bg-[#1e1e32] rounded-2xl shadow-2xl p-6 mx-4 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
-            <p className="text-sm text-[#111827] dark:text-white/90 mb-1 font-medium">确认删除</p>
-            <p className="text-[13px] text-[#6B7280] mb-5">此任务包含 {task.children?.length || 0} 个子任务，删除后将一并移除，不可恢复。</p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 rounded-lg text-[13px] text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">取消</button>
-              <button onClick={() => { setShowDeleteConfirm(false); doDelete(); }}
-                className="px-4 py-2 rounded-lg text-[13px] bg-[#EF4444] text-white hover:bg-red-600 transition-colors font-medium">删除</button>
+      {/* Delete confirm dialog */}
+      {showDeleteConfirm && (
+        <Portal>
+          <div className="fixed inset-0 z-[300] bg-[var(--scrim)] flex items-center justify-center" onClick={() => setShowDeleteConfirm(false)}>
+            <div className="popover-surface border rounded-xl p-6 mx-4 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[14.5px] text-[var(--ink-primary)] mb-1.5 font-semibold">确认删除</p>
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed mb-5">此任务包含 {task.children?.length || 0} 个子任务，删除后将一并移除，不可恢复。</p>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setShowDeleteConfirm(false)}
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
+                <button onClick={() => { setShowDeleteConfirm(false); doDelete(); }}
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium">删除</button>
+              </div>
             </div>
           </div>
-        </div>
-      </Portal>
-    )}
+        </Portal>
+      )}
     </div>
   );
 }
