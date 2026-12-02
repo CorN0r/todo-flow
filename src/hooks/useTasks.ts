@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getRepositories } from '../domain/repositories/current';
 import type { CreateTaskInput, ReorderItem, TaskFilters, UpdateTaskInput } from '../domain/models/task';
-import { queryKeys, invalidateTasks, invalidateTask, invalidateTags, invalidateReminders } from '../lib/queryKeys';
+import { queryKeys, invalidateTasks, invalidateTask, invalidateTags, invalidateReminders, invalidateDashboardStats } from '../lib/queryKeys';
 import { todayISO } from '../lib/date';
 import { errMessage } from '../lib/errMessage';
 
@@ -33,6 +33,7 @@ export function useCreateTask() {
     mutationFn: (input: CreateTaskInput) => getRepositories().tasks.create(input),
     onSuccess: () => {
       invalidateTasks(queryClient);
+      invalidateDashboardStats(queryClient);
       toast.success('任务已创建');
     },
     onError: (err) => toast.error(errMessage(err)),
@@ -47,6 +48,7 @@ export function useUpdateTask() {
       invalidateTasks(queryClient);
       invalidateTask(queryClient);
       invalidateTags(queryClient);
+      invalidateDashboardStats(queryClient);
     },
     onError: (err) => toast.error(errMessage(err)),
   });
@@ -77,6 +79,7 @@ export function useDeleteTask() {
     onSuccess: () => {
       invalidateTasks(queryClient);
       invalidateTags(queryClient);
+      invalidateDashboardStats(queryClient);
     },
     onError: (err) => toast.error(errMessage(err)),
   });

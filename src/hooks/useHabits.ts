@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getRepositories } from '../domain/repositories/current';
 import type { CreateHabitInput, HabitWithStats } from '../types/habit';
-import { queryKeys, invalidateHabits } from '../lib/queryKeys';
+import { queryKeys, invalidateHabits, invalidateDashboardStats } from '../lib/queryKeys';
 import { errMessage } from '../lib/errMessage';
 
 export function useHabits() {
@@ -32,6 +32,7 @@ export function useUpdateHabit() {
       getRepositories().habits.update(id, input),
     onSuccess: () => {
       invalidateHabits(queryClient);
+      invalidateDashboardStats(queryClient);
     },
     onError: (err) => toast.error(errMessage(err)),
   });
@@ -55,6 +56,7 @@ export function useToggleHabitLog() {
     mutationFn: ({ habitId, date }: { habitId: string; date?: string }) => getRepositories().habits.toggleLog(habitId, date),
     onSuccess: () => {
       invalidateHabits(queryClient);
+      invalidateDashboardStats(queryClient);
     },
     onError: (err) => toast.error(errMessage(err)),
   });

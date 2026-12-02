@@ -267,6 +267,7 @@ export function Sidebar() {
 
   const currentFilter = location.pathname.startsWith('/date/') ? location.pathname.slice('/date/'.length) : '';
   const plannedTo = isPlannedRange(currentFilter) ? location.pathname : `/date/${lastPlannedRange}`;
+  const isDashboardFamily = location.pathname === '/dashboard' || location.pathname.startsWith('/review');
 
   const sidebarSurface = isGlass
     ? 'glass-panel border-r border-[var(--line-hairline)]'
@@ -293,7 +294,7 @@ export function Sidebar() {
           <NavLink to="/habits" className={collapsedBtnCls} aria-label="习惯追踪"><Target size={16} strokeWidth={1.75} /></NavLink>
         </nav>
         <div className="flex flex-col items-center gap-1 pt-2 pb-3 border-t border-[var(--line-hairline)] w-8">
-          <NavLink to="/dashboard" className={collapsedBtnCls} aria-label="数据面板"><BarChart3 size={16} strokeWidth={1.75} /></NavLink>
+          <NavLink to="/dashboard" className={({ isActive }) => collapsedBtnCls({ isActive: isActive || isDashboardFamily })} aria-label="数据面板"><BarChart3 size={16} strokeWidth={1.75} /></NavLink>
           <NavLink to="/settings" className={collapsedBtnCls} aria-label="设置"><Settings size={16} strokeWidth={1.75} /></NavLink>
         </div>
       </aside>
@@ -388,7 +389,7 @@ export function Sidebar() {
 
         {/* 底部组: 极细发丝分隔，移除异色底块 */}
         <div className="shrink-0 border-t border-[var(--line-hairline)] mx-2.5 py-2 flex flex-col gap-0.5">
-          <NavLink to="/dashboard" className={({ isActive }) => cn(footerLink, isActive ? footerLinkActive : footerLinkInactive)}>
+          <NavLink to="/dashboard" className={({ isActive }) => cn(footerLink, (isActive || isDashboardFamily) ? footerLinkActive : footerLinkInactive)}>
             <BarChart3 size={15} strokeWidth={1.75} className="shrink-0" /><span className="truncate">数据面板</span>
           </NavLink>
           <NavLink to="/settings" className={({ isActive }) => cn(footerLink, isActive ? footerLinkActive : footerLinkInactive)}>

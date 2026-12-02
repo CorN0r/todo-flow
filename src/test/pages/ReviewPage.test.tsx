@@ -84,6 +84,26 @@ beforeEach(() => {
 });
 
 describe('ReviewPage', () => {
+  it('点击返回数据面板按钮可回到数据面板并带回原页签与周期', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Routes>
+        <Route path="/review" element={<ReviewPage />} />
+        <Route path="/dashboard" element={<Landing />} />
+      </Routes>,
+      {
+        initialEntries: [
+          {
+            pathname: '/review',
+            state: { kind: 'day', anchorDate: '2026-10-31', returnTo: '/dashboard', returnTab: 'focus', returnPeriod: '30d' },
+          } as unknown as string,
+        ],
+      },
+    );
+    await user.click(await screen.findByRole('button', { name: '返回数据面板' }));
+    expect(screen.getByTestId('review-landing')).toHaveTextContent('/dashboard {"tab":"focus","period":"30d"}');
+  });
+
   it('从回顾里点开一个任务:选中它,并落到全部任务的全部状态', async () => {
     // 详情面板只对当前清单里的任务保持打开:不能落到“我的一天”,状态也不能沿用别的筛选
     const user = userEvent.setup();

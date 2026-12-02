@@ -2,6 +2,14 @@ import { create } from 'zustand';
 import type { PomodoroMode, PomodoroConfig, PomodoroState } from '../types/pomodoro';
 import { DEFAULT_POMODORO_CONFIG } from '../types/pomodoro';
 
+function localTodayISO(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function loadConfig(): PomodoroConfig {
   try {
     const raw = localStorage.getItem('pomodoroConfig');
@@ -194,7 +202,7 @@ export const usePomodoroStore = create<PomodoroState>((set, get) => {
       if (mode === 'focus') {
         const next = get().sessionsInCycle + 1;
         const isLongBreak = next >= config.sessionsUntilLongBreak;
-        const today = new Date().toISOString().split('T')[0];
+        const today = localTodayISO();
         const prev = get().dailyFocusMinutes;
         const tId = get().taskId;
         const tTitle = get().taskTitle;
@@ -240,7 +248,7 @@ export const usePomodoroStore = create<PomodoroState>((set, get) => {
         if (mode === 'focus') {
           const next = get().sessionsInCycle + 1;
           const isLongBreak = next >= config.sessionsUntilLongBreak;
-          const today = new Date().toISOString().split('T')[0];
+          const today = localTodayISO();
           const prev = get().dailyFocusMinutes;
           const tId = get().taskId;
           const tTitle = get().taskTitle;

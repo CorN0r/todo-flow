@@ -900,20 +900,26 @@ export function createMemoryRepositories(seed: MemoryRepositorySeed = {}) {
         return { recovered: 0, replaced: 0, reviews_restored: 0 };
       },
       async getDashboardStats() {
-        const total = state.tasks.length;
-        const completed = state.tasks.filter((task) => task.is_completed).length;
+        const roots = state.tasks.filter((task) => !task.is_archived && !task.parent_task_id);
+        const total = roots.length;
+        const completed = roots.filter((task) => task.is_completed && !task.is_abandoned).length;
+        const incomplete = roots.filter((task) => !task.is_completed && !task.is_abandoned).length;
         const todayDate = today();
         return {
           total_tasks: total,
           completed_tasks: completed,
-          incomplete_tasks: total - completed,
-          overdue_tasks: state.tasks.filter((task) => task.due_date && task.due_date < todayDate && !task.is_completed).length,
-          suspended_tasks: state.tasks.filter((task) => task.is_suspended).length,
-          abandoned_tasks: state.tasks.filter((task) => task.is_abandoned).length,
-          today_completed: state.tasks.filter((task) => task.due_date === todayDate && task.is_completed).length,
-          today_total: state.tasks.filter((task) => task.due_date === todayDate).length,
+          incomplete_tasks: incomplete,
+          overdue_tasks: roots.filter((task) => task.due_date && task.due_date.slice(0, 10) < todayDate && !task.is_completed && !task.is_abandoned).length,
+          suspended_tasks: roots.filter((task) => task.is_suspended && !task.is_completed && !task.is_abandoned).length,
+          abandoned_tasks: roots.filter((task) => task.is_abandoned).length,
+          today_completed: roots.filter((task) => task.due_date?.slice(0, 10) === todayDate && task.is_completed && !task.is_abandoned).length,
+          today_total: roots.filter((task) => task.due_date?.slice(0, 10) === todayDate).length,
+          untagged_tasks: roots.filter((task) => !task.is_abandoned && task.tag_ids.length === 0).length,
+          untagged_completed: roots.filter((task) => !task.is_abandoned && task.is_completed && task.tag_ids.length === 0).length,
           completion_by_date: [],
+          daily_activity: [],
           tasks_by_tag: [],
+          habit_logs_recent: [],
         };
       },
     },
