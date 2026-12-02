@@ -6,17 +6,19 @@ import { useUIStore } from '../../stores/uiStore';
 import { addDays, format } from '../../lib/date';
 
 const mockTasks = { data: null as any, isLoading: false, isError: false };
+const mockUpdateMutate = vi.fn();
+const mockToggleMyDay = vi.fn();
 // 每个用例自己决定路由参数;navigate 记录调用,不真的跳转
 const mockRouter = { params: { filter: 'all' }, navigate: vi.fn() };
 
 vi.mock('../../hooks/useTasks', () => ({
   useTasks: () => mockTasks,
   useCreateTask: () => ({ mutate: vi.fn() }),
-  useUpdateTask: () => ({ mutate: vi.fn() }),
+  useUpdateTask: () => ({ mutate: mockUpdateMutate }),
   useDeleteTask: () => ({ mutate: vi.fn() }),
   useDuplicateTask: () => ({ mutate: vi.fn() }),
   useReorderTasks: () => ({ mutate: vi.fn() }),
-  useToggleMyDay: () => vi.fn(),
+  useToggleMyDay: () => mockToggleMyDay,
 }));
 
 vi.mock('../../hooks/useTags', () => ({
@@ -46,6 +48,8 @@ describe('DateFilterPage', () => {
     mockTasks.isError = false;
     mockRouter.params = { filter: 'all' };
     mockRouter.navigate.mockReset();
+    mockUpdateMutate.mockReset();
+    mockToggleMyDay.mockReset();
     useUIStore.setState({ taskStatusFilter: 'all', selectedTaskId: null, selectedTaskIds: new Set(), lastPlannedRange: 'this-week', showQuickAdd: false, taskViewMode: 'list' });
   });
 
@@ -164,10 +168,53 @@ describe('DateFilterPage', () => {
     useUIStore.setState({ taskViewMode: 'matrix', taskStatusFilter: 'all' });
     renderWithProviders(<DateFilterPage />);
 
-    for (const title of ['立即处理', '计划安排', '委派他人', '可删除']) {
+    for (const title of ['立即处理', '计划安排', '顺手处理', '稍后考虑']) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
     expect(screen.getByText('还要做的事')).toBeInTheDocument();
     expect(screen.queryByText('做完的事')).not.toBeInTheDocument();
+  });
+
+  it('计划-未来7天精确限定7天窗口，顶部收容逾期并支持一键顺延保留原时间', () => {
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const yesterdayStr = format(addDays(new Date(), -1), 'yyyy-MM-dd');
+    const day6Str = format(addDays(new Date(), 6), 'yyyy-MM-dd');
+    const day7Str = format(addDays(new Date(), 7), 'yyyy-MM-dd');
+
+    mockRouter.params = { filter: 'this-week' };
+    mockTasks.data = [
+      buildTask({ id: 'od1', title: '昨天滑落的任务', due_date: `${yesterdayStr} 14:30` }),
+      buildTask({ id: 'd6', title: '第7天任务', due_date: day6Str }),
+      buildTask({ id: 'd7', title: '第8天越界任务', due_date: day7Str }),
+    ];
+
+    renderWithProviders(<DateFilterPage />);
+    expect(screen.getByTestId('planned-range-later')).toHaveTextContent('更远');
+    expect(screen.getByText('昨天滑落的任务')).toBeInTheDocument();
+    expect(screen.getByText('第7天任务')).toBeInTheDocument();
+    expect(screen.queryByText('第8天越界任务')).not.toBeInTheDocument();
+
+    // 7 天负荷条使用中文星期而非英文 Mon/Tue
+    const stripToday = screen.getByTestId(`planned-strip-${todayStr}`);
+    expect(stripToday).toHaveTextContent('今天');
+
+    fireEvent.click(screen.getByRole('button', { name: '全部顺延到今天' }));
+    expect(mockUpdateMutate).toHaveBeenCalledWith({
+      id: 'od1',
+      due_date: `${todayStr} 14:30`,
+    });
+  });
+
+  it('计划-今天提示未加入我的一天的到期任务并支持一键同步', () => {
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    mockRouter.params = { filter: 'today' };
+    mockTasks.data = [
+      buildTask({ id: 't-today', title: '今日到期未同步', due_date: todayStr, my_day_date: null }),
+    ];
+
+    renderWithProviders(<DateFilterPage />);
+    fireEvent.click(screen.getByRole('button', { name: '一键同步到我的一天' }));
+    expect(mockToggleMyDay).toHaveBeenCalledTimes(1);
+    expect(mockToggleMyDay.mock.calls[0][1]).toBe(true);
   });
 });

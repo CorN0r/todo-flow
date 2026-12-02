@@ -1,31 +1,48 @@
-import { useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
-import { useTasks } from '../hooks/useTasks';
+import { useTasks, useToggleMyDay } from '../hooks/useTasks';
 import { useUIStore } from '../stores/uiStore';
 import { TaskViewBody } from '../components/tasks/TaskViewBody';
-import { taskViewBodyClass } from '../lib/taskView';
+import { PlannedWorkspace } from '../components/tasks/PlannedWorkspace';
+import { isFlowTaskView } from '../lib/taskView';
 import { TaskQuickAdd } from '../components/tasks/TaskQuickAdd';
 import { LoadingSkeleton } from '../components/shared/LoadingSkeleton';
 import { EmptyState } from '../components/shared/EmptyState';
 import { PageTitle } from '../components/shared/PageTitle';
 import { FilteredTaskEmptyState } from '../components/shared/FilteredTaskEmptyState';
-import { todayISO, addDays, format } from '../lib/date';
-import { PLANNED_RANGES, isPlannedRange } from '../lib/dateRanges';
-import { Inbox, AlertTriangle, ListTodo, CalendarRange } from 'lucide-react';
+import { PageCanvasBody, PageChrome, PageScrollViewport, PageStateWrapper } from '../components/layout/PageShell';
+import { useScrollShadow } from '../hooks/useScrollState';
+import { todayISO, addDays, format, diffCalendarDays } from '../lib/date';
+import { PLANNED_RANGES, isPlannedRange, type PlannedRange } from '../lib/dateRanges';
+import { Inbox, AlertTriangle, Sun } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '../lib/cn';
 import { sortTasks, nestChildren } from '../lib/sortTasks';
 import { useDesktopTaskStatusFilter } from '../hooks/useDesktopTaskStatusFilter';
 import type { TaskStatusFilter } from '../lib/taskStatusFilter';
+import type { Task } from '../types/task';
 
-// 全部任务之外的四个键是“计划”的日期范围,在页面内切换;图标的配置只有全部任务用得上,
-// 计划各范围共用页头的“计划”图标
-const filterConfig: Record<string, { label: string; days: number; showDates: boolean; fromOffset: number; icon?: typeof ListTodo; iconBg?: string; iconColor?: string }> = {
-  all: { label: '全部任务', days: 0, showDates: false, fromOffset: 0, icon: ListTodo, iconBg: 'bg-indigo-100 dark:bg-indigo-900/50', iconColor: 'text-indigo-500' },
-  today: { label: '今天', days: 0, showDates: false, fromOffset: 0 },
-  tomorrow: { label: '明天', days: 1, showDates: false, fromOffset: 1 },
-  'this-week': { label: '未来7天', days: 7, showDates: true, fromOffset: 0 },
-  'this-month': { label: '未来30天', days: 30, showDates: false, fromOffset: 0 },
+// 精确日期窗口：未来7天为 [今天, 今天+6]（恰好 7 天），未来30天为 [今天, 今天+29]（恰好 30 天）
+const filterConfig: Record<string, { label: string; fromOffset: number; toOffset: number | null }> = {
+  all: { label: '全部任务', fromOffset: 0, toOffset: null },
+  today: { label: '今天', fromOffset: 0, toOffset: 0 },
+  tomorrow: { label: '明天', fromOffset: 1, toOffset: 1 },
+  'this-week': { label: '未来7天', fromOffset: 0, toOffset: 6 },
+  'this-month': { label: '未来30天', fromOffset: 0, toOffset: 29 },
+  later: { label: '更远', fromOffset: 30, toOffset: null },
 };
+
+function matchesPlannedRange(task: Task, range: PlannedRange, today: string): boolean {
+  if (!task.due_date) return false;
+  const diff = diffCalendarDays(task.due_date, today);
+  if (diff === null) return false;
+  if (range === 'today') return diff === 0;
+  if (range === 'tomorrow') return diff === 1;
+  if (range === 'this-week') return diff >= 0 && diff <= 6;
+  if (range === 'this-month') return diff >= 0 && diff <= 29;
+  if (range === 'later') return diff >= 30;
+  return false;
+}
 
 export function DateFilterPage() {
   const { filter = 'all' } = useParams<{ filter: string }>();
@@ -36,16 +53,14 @@ export function DateFilterPage() {
   const navStatusFilter = (location.state as { statusFilter?: TaskStatusFilter } | null)?.statusFilter;
 
   const today = todayISO();
-  const { dateFrom, dateTo } = useMemo(() => {
-    if (filter === 'all') return { dateFrom: undefined, dateTo: undefined };
-    const from = format(addDays(new Date(), config.fromOffset), 'yyyy-MM-dd');
-    const to = format(addDays(new Date(), config.days), 'yyyy-MM-dd');
-    return { dateFrom: from, dateTo: to };
-  }, [filter, config.days, config.fromOffset]);
+  const defaultRangeDate = useMemo(() => {
+    if (!planned) return undefined;
+    return format(addDays(new Date(`${today}T00:00:00`), config.fromOffset), 'yyyy-MM-dd');
+  }, [planned, today, config.fromOffset]);
 
-  const { data: tasks, isLoading, isError } = useTasks(
-    filter === 'all' ? { include_children: true } : { due_date_from: dateFrom, due_date_to: dateTo, include_children: true },
-  );
+  // 计划页拉取完整任务集（含子任务）以单次查询同时驱动：
+  // 当前范围、各分段未完成计数、顶部逾期收容区、7天负荷条与今日同步提示
+  const { data: tasks, isLoading, isError } = useTasks({ include_children: true });
 
   const sortMode = useUIStore((s) => s.sortMode);
   const setSortMode = useUIStore((s) => s.setSortMode);
@@ -54,17 +69,86 @@ export function DateFilterPage() {
   const selectionMode = useUIStore((s) => s.selectionMode);
   const exitSelection = useUIStore((s) => s.exitSelectionMode);
   const setLastPlannedRange = useUIStore((s) => s.setLastPlannedRange);
-
   const showNewTask = useUIStore((s) => s.showQuickAdd);
   const setShowNewTask = useUIStore((s) => s.setShowQuickAdd);
+  const toggleMyDay = useToggleMyDay();
+
+  // 切换计划范围时自动派生清零单日聚焦（避免 effect 内 setState）
+  const [focusState, setFocusState] = useState<{ range: string; day: string | null }>({
+    range: '',
+    day: null,
+  });
+  const focusedDay = focusState.range === filter ? focusState.day : null;
+  const setFocusedDay = (day: string | null) => setFocusState({ range: filter, day });
 
   const handleToggleSelection = () => {
-    if (selectionMode) { exitSelection(); } else { useUIStore.getState().enterSelectionMode(); }
+    if (selectionMode) {
+      exitSelection();
+    } else {
+      useUIStore.getState().enterSelectionMode();
+    }
   };
 
-  const sorted = useMemo(() => sortTasks(tasks || [], sortMode), [tasks, sortMode]);
-  const topLevel = useMemo(() => nestChildren(sorted), [sorted]);
-  const { filteredTasks, statusCounts, statusFilter, setStatusFilter } = useDesktopTaskStatusFilter(topLevel, today);
+  const sortedAll = useMemo(() => sortTasks(tasks || [], sortMode), [tasks, sortMode]);
+  const allTopLevel = useMemo(() => nestChildren(sortedAll), [sortedAll]);
+
+  // 计划页的逾期任务集合（未完成且未放弃，截止日早于今天）
+  const overdueTasks = useMemo(() => {
+    if (!planned) return [];
+    return allTopLevel
+      .filter((t) => !t.is_completed && !t.is_abandoned && !!t.due_date && t.due_date.slice(0, 10) < today)
+      .sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''));
+  }, [planned, allTopLevel, today]);
+
+  // 计划各范围未完成计数（为分段控件提供信息气味）
+  const rangeCounts = useMemo(() => {
+    const counts: Record<PlannedRange, number> = {
+      today: 0,
+      tomorrow: 0,
+      'this-week': 0,
+      'this-month': 0,
+      later: 0,
+    };
+    if (!planned) return counts;
+    for (const t of allTopLevel) {
+      if (t.is_completed || t.is_abandoned || !t.due_date) continue;
+      for (const r of PLANNED_RANGES) {
+        if (matchesPlannedRange(t, r, today)) counts[r] += 1;
+      }
+    }
+    return counts;
+  }, [planned, allTopLevel, today]);
+
+  // 当前页范围内的顶层任务
+  const topLevel = useMemo(() => {
+    if (!planned) return allTopLevel;
+    return allTopLevel.filter((t) => matchesPlannedRange(t, filter, today));
+  }, [planned, filter, allTopLevel, today]);
+
+  // 允许点击顶部「逾期」收容区里的任务打开详情侧栏，不被状态筛选钩子误清空
+  const extraDetailIds = useMemo(() => {
+    if (!planned || overdueTasks.length === 0) return undefined;
+    return new Set(overdueTasks.map((t) => t.id));
+  }, [planned, overdueTasks]);
+
+  const { filteredTasks, statusCounts, statusFilter, setStatusFilter } =
+    useDesktopTaskStatusFilter(topLevel, today, extraDetailIds);
+
+  // 若用户在 7 天负荷条点击聚焦某一天，仅筛选展示该日
+  const visibleTasks = useMemo(() => {
+    if (!planned || !focusedDay) return filteredTasks;
+    return filteredTasks.filter((t) => t.due_date?.slice(0, 10) === focusedDay);
+  }, [planned, focusedDay, filteredTasks]);
+
+  // 「计划 › 今天」与「我的一天」的桥梁：未加入我的一天的今日到期任务
+  const unsyncedTodayTasks = useMemo(() => {
+    if (filter !== 'today') return [];
+    return topLevel.filter(
+      (t) => !t.is_completed && !t.is_abandoned && t.my_day_date !== today,
+    );
+  }, [filter, topLevel, today]);
+
+  const { scrollRef, scrolled, onScroll } = useScrollShadow();
 
   useEffect(() => {
     if (navStatusFilter) setStatusFilter(navStatusFilter);
@@ -75,112 +159,195 @@ export function DateFilterPage() {
     if (isPlannedRange(filter)) setLastPlannedRange(filter);
   }, [filter, setLastPlannedRange]);
 
-  const dateList = useMemo(() => {
-    if (!config.showDates) return [];
-    const dates: string[] = [];
-    for (let i = 0; i < config.days; i++) {
-      dates.push(format(addDays(new Date(), i), 'yyyy-MM-dd'));
-    }
-    return dates;
-  }, [config.showDates, config.days]);
+  if (isLoading) return <PageStateWrapper><LoadingSkeleton count={5} /></PageStateWrapper>;
+  if (isError) {
+    return (
+      <PageStateWrapper>
+        <EmptyState
+          icon={<AlertTriangle size={36} />}
+          title="加载失败"
+          description="请检查数据库连接后重试"
+        />
+      </PageStateWrapper>
+    );
+  }
 
-  if (isLoading) return <LoadingSkeleton count={5} />;
-  if (isError) return <EmptyState icon={<AlertTriangle size={40} />} title="加载失败" description="请检查数据库连接后重试" />;
+  const isList = taskViewMode === 'list';
+  const isFlow = isFlowTaskView(taskViewMode);
+  const maxWidthClass = isList ? 'max-w-[920px]' : undefined;
+  const effectiveDueDate = focusedDay ?? defaultRangeDate;
+  const createDefaults = effectiveDueDate ? { due_date: effectiveDueDate } : undefined;
 
-  const IconComp = config.icon ?? CalendarRange;
-  const iconBg = planned ? 'bg-sky-100 dark:bg-sky-900/50' : config.iconBg;
-  const iconColor = planned ? 'text-sky-500' : config.iconColor;
+  const emptyOrFilteredState = (
+    <>
+      {topLevel.length > 0 && visibleTasks.length === 0 && statusFilter !== 'all' && (
+        <FilteredTaskEmptyState filter={statusFilter} onShowAll={() => setStatusFilter('all')} />
+      )}
+      {topLevel.length === 0 && !showNewTask && (
+        <EmptyState
+          icon={<Inbox size={36} />}
+          title="此时间段暂无任务"
+          description="点击右上角新建任务按钮添加"
+        />
+      )}
+    </>
+  );
 
-  return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0 flex items-center gap-3 mb-2">
-        <div className={`w-8 h-8 rounded-lg ${iconBg} flex items-center justify-center`}>
-          <IconComp size={18} className={iconColor} />
-        </div>
-        <div className="flex-1">
-          <PageTitle
-            title={planned ? '计划' : config.label}
-            taskCount={topLevel.length}
-            statusCounts={statusCounts}
-            statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
-            sortMode={sortMode}
-            onSortChange={setSortMode}
-            onNewTask={() => setShowNewTask(true)}
-            selectionMode={selectionMode}
-            onToggleSelection={handleToggleSelection}
-            taskViewMode={taskViewMode}
-            onViewChange={setTaskViewMode}
-          />
-        </div>
+  const headerChrome = (
+    <>
+      <div>
+        <PageTitle
+          title={planned ? '计划' : config.label}
+          taskCount={topLevel.length}
+          statusCounts={statusCounts}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          sortMode={sortMode}
+          onSortChange={setSortMode}
+          onNewTask={() => setShowNewTask(true)}
+          selectionMode={selectionMode}
+          onToggleSelection={handleToggleSelection}
+          taskViewMode={taskViewMode}
+          onViewChange={setTaskViewMode}
+        />
+        {planned && (
+          <p className="text-[12px] text-[var(--ink-tertiary)] mt-1">
+            按截止日期排期 · 拖拽任务至日期条或日期分组即可改期
+          </p>
+        )}
       </div>
 
-      {/* 计划的日期范围:在这里切换,侧边栏只有一个“计划”入口 */}
+      {/* 计划的日期范围：带各分段未完成计数徽标 */}
       {planned && (
-        <div className="shrink-0 flex items-center gap-0.5 mb-3 self-start bg-[#F3F4F6] dark:bg-white/[0.06] rounded-lg p-0.5">
+        <div className="mt-3.5 inline-flex items-center gap-0.5 bg-[var(--surface-recessed)] rounded-lg p-0.5">
           {PLANNED_RANGES.map((range) => (
             <button
               key={range}
+              type="button"
               onClick={() => navigate(`/date/${range}`)}
               aria-pressed={range === filter}
               data-testid={`planned-range-${range}`}
               className={cn(
-                'px-3 py-1 text-xs rounded-md transition-colors',
+                'inline-flex items-center gap-1.5 px-3 py-1 text-[12px] rounded-md transition-colors cursor-pointer',
                 range === filter
-                  ? 'bg-white dark:bg-[#1e1e32] text-[#111827] dark:text-white/90 shadow-sm'
-                  : 'text-[#6B7280] hover:text-[#111827] dark:hover:text-white/90',
+                  ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] font-medium shadow-xs'
+                  : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)]',
               )}
             >
-              {filterConfig[range].label}
+              <span>{filterConfig[range].label}</span>
+              {rangeCounts[range] > 0 && (
+                <span className="text-[11px] tabular-nums opacity-70">
+                  {rangeCounts[range]}
+                </span>
+              )}
             </button>
           ))}
         </div>
       )}
 
-      {dateList.length > 0 && (
-        <div className="shrink-0 flex gap-2 flex-wrap mb-2">
-          {dateList.map((d) => {
-            const dayName = format(new Date(d + 'T00:00:00'), 'EEE');
-            const dayNum = new Date(d + 'T00:00:00').getDate();
-            const isToday = d === today;
-            return (
-              <div
-                key={d}
-                className={`text-center px-3 py-1.5 rounded-lg border text-xs min-w-[52px] ${
-                  isToday
-                    ? 'bg-[#7C72F6] text-white border-[#7C72F6]'
-                    : 'bg-white dark:bg-[#1e1e32] text-[#6B7280] border-[#F3F4F6] dark:border-white/[0.06]'
-                }`}
-              >
-                <div className="font-medium">{dayName}</div>
-                <div className={`text-lg font-bold leading-tight ${isToday ? '' : 'text-[#111827] dark:text-white/90'}`}>
-                  {dayNum}
-                </div>
-              </div>
-            );
-          })}
+      {/* 「计划 › 今天」与「我的一天」一键同步条 */}
+      {unsyncedTodayTasks.length > 0 && (
+        <div className="mt-3 rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50 px-3.5 py-2 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[12px] text-[var(--ink-secondary)]">
+            <Sun size={13.5} className="text-[var(--accent-ink)] shrink-0" />
+            <span className="tabular-nums">
+              有 <strong className="text-[var(--ink-primary)]">{unsyncedTodayTasks.length}</strong> 项今日到期任务尚未加入「我的一天」
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              unsyncedTodayTasks.forEach((t) => toggleMyDay(t, true));
+              toast.success(`已将 ${unsyncedTodayTasks.length} 项任务同步到「我的一天」`);
+            }}
+            className="shrink-0 px-2.5 py-1 rounded-md text-[11.5px] font-medium bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:opacity-85 transition-opacity cursor-pointer"
+          >
+            一键同步到我的一天
+          </button>
         </div>
       )}
 
       {showNewTask && (
-        <div className="shrink-0 mb-[6px]">
-          <TaskQuickAdd defaultDueDate={dateFrom} onCreated={() => setShowNewTask(false)} onCancel={() => setShowNewTask(false)} />
+        <div className="mt-3">
+          <TaskQuickAdd
+            defaultDueDate={effectiveDueDate}
+            onCreated={() => setShowNewTask(false)}
+            onCancel={() => setShowNewTask(false)}
+          />
         </div>
       )}
+    </>
+  );
 
-      <div className={cn('flex-1', taskViewBodyClass(taskViewMode))}>
-        {filteredTasks.length > 0 && <TaskViewBody mode={taskViewMode} tasks={filteredTasks} topLevel={topLevel} />}
-        {topLevel.length > 0 && filteredTasks.length === 0 && statusFilter !== 'all' && (
-          <FilteredTaskEmptyState filter={statusFilter} onShowAll={() => setStatusFilter('all')} />
-        )}
-        {topLevel.length === 0 && !showNewTask && (
-          <EmptyState
-            icon={<Inbox size={40} />}
-            title="此时间段暂无任务"
-            description="点击右上角新建任务按钮添加"
-          />
-        )}
-      </div>
+  if (planned) {
+    return (
+      <PlannedWorkspace
+        range={filter}
+        today={today}
+        allTasks={allTopLevel}
+        overdueTasks={overdueTasks}
+        filteredTasks={visibleTasks}
+        focusedDay={focusedDay}
+        onFocusedDayChange={setFocusedDay}
+        showGroupedList={isList}
+        isFlowView={isFlow}
+        maxWidthClass={maxWidthClass}
+        headerChrome={headerChrome}
+        fallbackBody={
+          isList ? (
+            emptyOrFilteredState
+          ) : (
+            <>
+              {visibleTasks.length > 0 && (
+                <TaskViewBody
+                  mode={taskViewMode}
+                  tasks={visibleTasks}
+                  topLevel={topLevel}
+                  createDefaults={createDefaults}
+                />
+              )}
+              {emptyOrFilteredState}
+            </>
+          )
+        }
+      />
+    );
+  }
+
+  const allTasksBody = (
+    <>
+      {filteredTasks.length > 0 && (
+        <TaskViewBody
+          mode={taskViewMode}
+          tasks={filteredTasks}
+          topLevel={topLevel}
+          createDefaults={createDefaults}
+        />
+      )}
+      {emptyOrFilteredState}
+    </>
+  );
+
+  return (
+    <div className="flex flex-col h-full overflow-hidden">
+      <PageChrome scrolled={isFlow && scrolled} maxWidthClass={maxWidthClass} className="pb-3">
+        {headerChrome}
+      </PageChrome>
+
+      {isFlow ? (
+        <PageScrollViewport
+          scrollRef={scrollRef}
+          onScroll={onScroll}
+          maxWidthClass={maxWidthClass}
+          className="pt-2 pb-8"
+        >
+          {allTasksBody}
+        </PageScrollViewport>
+      ) : (
+        <PageCanvasBody className="pt-1">
+          {allTasksBody}
+        </PageCanvasBody>
+      )}
     </div>
   );
 }
