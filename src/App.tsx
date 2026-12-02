@@ -1,5 +1,5 @@
 import { useEffect, Suspense, lazy } from 'react';
-import { MemoryRouter, Navigate, Routes, Route, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Navigate, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
 import { listen } from '@tauri-apps/api/event';
@@ -91,18 +91,29 @@ export function MainRoutes() {
   );
 }
 
-function AppLayout() {
+function GlobalThemeSync() {
   useTheme();
+  return null;
+}
+
+const SELF_THEMED_ROUTES = new Set(['/widget', '/pomodoro-widget', '/note']);
+
+function AppLayout() {
+  const { pathname } = useLocation();
+  const managesOwnTheme = SELF_THEMED_ROUTES.has(pathname);
 
   return (
-    <Routes>
-      <Route path="/widget" element={<WidgetPage />} />
-      <Route path="/pomodoro-widget" element={<PomodoroWidgetPage />} />
-      <Route path="/note" element={<NotePage />} />
-      <Route path="/reminder-alert" element={<ReminderAlertPage />} />
-      <Route path="/mobile/*" element={<MobileApp />} />
-      <Route path="*" element={<MainLayout />} />
-    </Routes>
+    <>
+      {!managesOwnTheme && <GlobalThemeSync />}
+      <Routes>
+        <Route path="/widget" element={<WidgetPage />} />
+        <Route path="/pomodoro-widget" element={<PomodoroWidgetPage />} />
+        <Route path="/note" element={<NotePage />} />
+        <Route path="/reminder-alert" element={<ReminderAlertPage />} />
+        <Route path="/mobile/*" element={<MobileApp />} />
+        <Route path="*" element={<MainLayout />} />
+      </Routes>
+    </>
   );
 }
 
@@ -176,15 +187,31 @@ function MainLayout() {
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
+    let unlistenOpenTask: (() => void) | null = null;
     let cancelled = false;
     (async () => {
       const u = await listen('navigate-to-settings', () => {
         navigate('/settings');
       });
-      if (cancelled) { u(); return; }
+      const uTask = await listen<{ taskId?: string }>('open-task-in-main', (event) => {
+        const taskId = event.payload?.taskId;
+        if (!taskId) return;
+        useUIStore.getState().setSelectedTaskId(taskId);
+        navigate('/myday');
+      });
+      if (cancelled) {
+        u();
+        uTask();
+        return;
+      }
       unlisten = u;
+      unlistenOpenTask = uTask;
     })();
-    return () => { cancelled = true; unlisten?.(); };
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      unlistenOpenTask?.();
+    };
   }, [navigate]);
 
   const hasBackdrop = isGlass || isWarm;

@@ -48,10 +48,13 @@ function createDesktopPlatformRepository(): PlatformRepository {
   return {
     kind: 'desktop',
     hideToTray: () => db.hideToTray(),
-    showMainFromWidget: () => db.showMainFromWidget(),
+    showMainFromWidget: (taskId?: string) => db.showMainFromWidget(taskId),
     showWidgetContextMenu: (x, y) => db.showWidgetContextMenu(x, y),
+    setWidgetBounds: (x, y, width, height) => db.setWidgetBounds(x, y, width, height),
     showPomodoroWindow: () => db.showPomodoroWindow(),
     hidePomodoroWindow: () => db.hidePomodoroWindow(),
+    enterPomodoroFullscreen: () => db.enterPomodoroFullscreen(),
+    exitPomodoroFullscreen: () => db.exitPomodoroFullscreen(),
     async sendNotification(request) {
       sendNotification(request);
     },
@@ -83,8 +86,11 @@ function createAndroidPlatformRepository(): PlatformRepository {
     async hideToTray() {},
     async showMainFromWidget() {},
     async showWidgetContextMenu() {},
+    async setWidgetBounds() {},
     async showPomodoroWindow() {},
     async hidePomodoroWindow() {},
+    async enterPomodoroFullscreen() {},
+    async exitPomodoroFullscreen() {},
     async sendNotification() {
       // Android notification scheduling is introduced behind this boundary in a later task.
     },

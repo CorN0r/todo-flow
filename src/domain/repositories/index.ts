@@ -228,10 +228,13 @@ export interface PlatformFileDropEvent {
 export interface PlatformRepository {
   kind: PlatformKind;
   hideToTray(): Promise<void>;
-  showMainFromWidget(): Promise<void>;
+  showMainFromWidget(taskId?: string): Promise<void>;
   showWidgetContextMenu(x: number, y: number): Promise<void>;
+  setWidgetBounds(x: number, y: number, width: number, height: number): Promise<void>;
   showPomodoroWindow(): Promise<void>;
   hidePomodoroWindow(): Promise<void>;
+  enterPomodoroFullscreen(): Promise<void>;
+  exitPomodoroFullscreen(): Promise<void>;
   sendNotification(request: PlatformNotificationRequest): Promise<void>;
   chooseFiles(options?: PlatformOpenFileOptions): Promise<string[]>;
   chooseSavePath(options?: PlatformSaveFileOptions): Promise<string | null>;

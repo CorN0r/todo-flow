@@ -15,6 +15,7 @@
     "core:window:allow-hide",
     "core:window:allow-set-fullscreen",
     "core:window:allow-set-position",
+    "core:window:allow-set-focus",
     "autostart:default",
     "dialog:default",
     "dialog:allow-open",

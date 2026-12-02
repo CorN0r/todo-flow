@@ -233,12 +233,21 @@ export async function hideToTray(): Promise<void> {
   return invoke('hide_to_tray');
 }
 
-export async function showMainFromWidget(): Promise<void> {
-  return invoke('show_main_from_widget');
+export async function showMainFromWidget(taskId?: string): Promise<void> {
+  return invoke('show_main_from_widget', taskId ? { task_id: taskId } : {});
 }
 
 export async function showWidgetContextMenu(x: number, y: number): Promise<void> {
   return invoke('show_widget_context_menu', { x, y });
+}
+
+export async function setWidgetBounds(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): Promise<void> {
+  return invoke('set_widget_bounds', { x, y, width, height });
 }
 
 export async function showPomodoroWindow(): Promise<void> {
@@ -247,6 +256,14 @@ export async function showPomodoroWindow(): Promise<void> {
 
 export async function hidePomodoroWindow(): Promise<void> {
   return invoke('hide_pomodoro_window');
+}
+
+export async function enterPomodoroFullscreen(): Promise<void> {
+  return invoke('enter_pomodoro_fullscreen');
+}
+
+export async function exitPomodoroFullscreen(): Promise<void> {
+  return invoke('exit_pomodoro_fullscreen');
 }
 
 // Task note commands (桌面便签)

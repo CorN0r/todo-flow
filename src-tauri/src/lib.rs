@@ -434,9 +434,7 @@ pub fn run() {
                                 let _ = window.show();
                                 let _ = window.set_focus();
                             }
-                            if let Some(widget) = app_handle.get_webview_window("widget") {
-                                let _ = widget.hide();
-                            }
+                            let _ = commands::widget_commands::hide_widget_if_unpinned(&app_handle);
                         }
                     })
                     .on_menu_event(|tray, event| match event.id.as_ref() {
@@ -446,9 +444,9 @@ pub fn run() {
                                 let _ = window.show();
                                 let _ = window.set_focus();
                             }
-                            if let Some(widget) = tray.app_handle().get_webview_window("widget") {
-                                let _ = widget.hide();
-                            }
+                            let _ = commands::widget_commands::hide_widget_if_unpinned(
+                                tray.app_handle(),
+                            );
                         }
                         "settings" => {
                             if let Some(window) = tray.app_handle().get_webview_window("main") {
@@ -456,9 +454,9 @@ pub fn run() {
                                 let _ = window.show();
                                 let _ = window.set_focus();
                             }
-                            if let Some(widget) = tray.app_handle().get_webview_window("widget") {
-                                let _ = widget.hide();
-                            }
+                            let _ = commands::widget_commands::hide_widget_if_unpinned(
+                                tray.app_handle(),
+                            );
                             let _ = tray
                                 .app_handle()
                                 .emit_to("main", "navigate-to-settings", ());
@@ -472,35 +470,20 @@ pub fn run() {
                     .menu(&tray_menu)
                     .build(app)?;
 
+                // 全局一次性注册悬浮窗右键菜单事件处理器（防止每次右键弹窗泄漏监听）
+                app.on_menu_event(|app_handle, event| {
+                    commands::widget_commands::handle_widget_menu_event(app_handle, &event);
+                });
+
                 // Intercept main window close → hide + maybe show widget
                 if let Some(window) = app.get_webview_window("main") {
                     let win_clone = window.clone();
-                    let db_close = db_for_widget.clone();
                     let app_close = app.handle().clone();
                     window.on_window_event(move |event| {
                         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                             api.prevent_close();
                             let _ = win_clone.hide();
-                            let enabled = db_close
-                                .lock()
-                                .ok()
-                                .and_then(|db| {
-                                    db.query_row(
-                                        "SELECT value FROM settings WHERE key = 'widget_enabled'",
-                                        rusqlite::params![],
-                                        |row| row.get::<_, String>(0),
-                                    )
-                                    .ok()
-                                })
-                                .map(|v| v != "0")
-                                .unwrap_or(true);
-                            if enabled {
-                                if let Some(widget) = app_close.get_webview_window("widget") {
-                                    let _ = widget.show();
-                                    // 通知前端以气泡形态出现并校正位置(悬浮球贴边时面板会展开到屏外)
-                                    let _ = app_close.emit_to("widget", "widget-shown", ());
-                                }
-                            }
+                            let _ = commands::widget_commands::show_widget_for_tray(&app_close);
                         }
                     });
                 }
@@ -512,8 +495,8 @@ pub fn run() {
                     tauri::WebviewUrl::App("/?widget=1".into()),
                 )
                 .title("TodoFlow Widget")
-                .inner_size(300.0, 420.0)
-                .min_inner_size(32.0, 32.0)
+                .inner_size(356.0, 492.0)
+                .min_inner_size(28.0, 28.0)
                 .decorations(false)
                 .always_on_top(true)
                 .skip_taskbar(true)
@@ -547,17 +530,26 @@ pub fn run() {
                         }
                     }
                 }
-                // Fallback: bottom-right corner of primary monitor
+                // Fallback: bottom-right corner of primary monitor work area (HiDPI safe)
                 if !positioned {
-                    if let Ok(monitors) = widget.available_monitors() {
-                        if let Some(monitor) = monitors.into_iter().next() {
-                            let size = monitor.size();
-                            let scale = monitor.scale_factor();
-                            let x = (size.width as f64 / scale) - 310.0;
-                            let y = (size.height as f64 / scale) - 440.0;
-                            let _ = widget
-                                .set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
-                        }
+                    if let Ok(Some(monitor)) = widget
+                        .primary_monitor()
+                        .or_else(|_| widget.available_monitors().map(|mut m| m.drain(..).next()))
+                    {
+                        let area = monitor.work_area();
+                        let scale = monitor.scale_factor();
+                        let (x, y) = commands::widget_commands::compute_default_corner_physical_pos(
+                            area.position.x,
+                            area.position.y,
+                            area.size.width as i32,
+                            area.size.height as i32,
+                            scale,
+                            356.0,
+                            492.0,
+                            16.0,
+                            16.0,
+                        );
+                        let _ = widget.set_position(tauri::PhysicalPosition::new(x, y));
                     }
                 }
 
@@ -568,7 +560,7 @@ pub fn run() {
                     tauri::WebviewUrl::App("/?pomodoro=1".into()),
                 )
                 .title("TodoFlow Pomodoro")
-                .inner_size(190.0, 200.0)
+                .inner_size(208.0, 212.0)
                 .decorations(false)
                 .always_on_top(true)
                 .skip_taskbar(true)
@@ -602,17 +594,27 @@ pub fn run() {
                         }
                     }
                 }
-                // Fallback: bottom-right above widget area
+                // Fallback: bottom-right above widget area (HiDPI safe)
                 if !pomo_positioned {
-                    if let Ok(monitors) = pomodoro_win.available_monitors() {
-                        if let Some(monitor) = monitors.into_iter().next() {
-                            let size = monitor.size();
-                            let scale = monitor.scale_factor();
-                            let x = (size.width as f64 / scale) - 240.0;
-                            let y = (size.height as f64 / scale) - 540.0;
-                            let _ = pomodoro_win
-                                .set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
-                        }
+                    if let Ok(Some(monitor)) = pomodoro_win.primary_monitor().or_else(|_| {
+                        pomodoro_win
+                            .available_monitors()
+                            .map(|mut m| m.drain(..).next())
+                    }) {
+                        let area = monitor.work_area();
+                        let scale = monitor.scale_factor();
+                        let (x, y) = commands::widget_commands::compute_default_corner_physical_pos(
+                            area.position.x,
+                            area.position.y,
+                            area.size.width as i32,
+                            area.size.height as i32,
+                            scale,
+                            208.0,
+                            212.0,
+                            24.0,
+                            140.0,
+                        );
+                        let _ = pomodoro_win.set_position(tauri::PhysicalPosition::new(x, y));
                     }
                 }
 
@@ -743,8 +745,11 @@ pub fn run() {
             commands::widget_commands::hide_to_tray,
             commands::widget_commands::show_main_from_widget,
             commands::widget_commands::show_widget_context_menu,
+            commands::widget_commands::set_widget_bounds,
             commands::widget_commands::show_pomodoro_window,
             commands::widget_commands::hide_pomodoro_window,
+            commands::widget_commands::enter_pomodoro_fullscreen,
+            commands::widget_commands::exit_pomodoro_fullscreen,
             commands::note_commands::open_task_note,
             commands::note_commands::close_task_note,
             commands::note_commands::get_task_note,

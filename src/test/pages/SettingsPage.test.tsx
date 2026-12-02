@@ -121,6 +121,39 @@ describe('SettingsPage 桌面组件 - 悬浮球大小', () => {
     expect(dbMock.setSetting).toHaveBeenCalledWith('widget_bubble_size', '44');
     expect(emit).toHaveBeenCalledWith('bubble-size-changed', 44);
   });
+
+  it('支持切换黄金三态（球/抽屉/聚焦条）、抽屉拉手样式、外观模式与计数口径并广播事件', async () => {
+    renderWithProviders(<SettingsPage initialSection="desktop" />);
+    await screen.findByTestId('bubble-size-value');
+
+    // 切换气泡外观模式为渐变色
+    fireEvent.click(screen.getByTestId('bubble-mode-gradient'));
+    expect(dbMock.setSetting).toHaveBeenCalledWith('widget_bubble_mode', 'gradient');
+    expect(emit).toHaveBeenCalledWith('bubble-mode-changed', 'gradient');
+
+    // 切换形态为侧边抽屉条，再切换燕尾书签拉手
+    fireEvent.click(screen.getByTestId('widget-form-drawer'));
+    expect(dbMock.setSetting).toHaveBeenCalledWith('widget_form', 'drawer');
+    expect(emit).toHaveBeenCalledWith('widget-form-changed', 'drawer');
+
+    fireEvent.click(screen.getByTestId('drawer-handle-ribbon'));
+    expect(dbMock.setSetting).toHaveBeenCalledWith('widget_drawer_handle', 'ribbon');
+    expect(emit).toHaveBeenCalledWith('widget-drawer-handle-changed', 'ribbon');
+
+    fireEvent.click(screen.getByTestId('drawer-side-left'));
+    expect(dbMock.setSetting).toHaveBeenCalledWith('widget_drawer_side', 'left');
+    expect(emit).toHaveBeenCalledWith('widget-drawer-side-changed', 'left');
+
+    // 切换计数口径
+    fireEvent.click(screen.getByTestId('badge-source-today'));
+    expect(dbMock.setSetting).toHaveBeenCalledWith('widget_badge_source', 'today');
+    expect(emit).toHaveBeenCalledWith('widget-badge-source-changed', 'today');
+
+    // 切换形态为当前聚焦条
+    fireEvent.click(screen.getByTestId('widget-form-ticker'));
+    expect(dbMock.setSetting).toHaveBeenCalledWith('widget_form', 'ticker');
+    expect(emit).toHaveBeenCalledWith('widget-form-changed', 'ticker');
+  });
 });
 
 describe('SettingsPage 桌面便签区块', () => {

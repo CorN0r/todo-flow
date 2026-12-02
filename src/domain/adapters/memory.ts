@@ -1008,8 +1008,11 @@ export function createMemoryRepositories(seed: MemoryRepositorySeed = {}) {
       async hideToTray() {},
       async showMainFromWidget() {},
       async showWidgetContextMenu() {},
+      async setWidgetBounds() {},
       async showPomodoroWindow() {},
       async hidePomodoroWindow() {},
+      async enterPomodoroFullscreen() {},
+      async exitPomodoroFullscreen() {},
       async sendNotification() {},
       async chooseFiles() {
         return [];

@@ -282,40 +282,15 @@ mod desktop {
                     let focused = window.is_focused().unwrap_or(false);
                     let minimized = window.is_minimized().unwrap_or(false);
                     if visible && focused && !minimized {
-                        // 窗口在前台 → 隐藏主窗口，显示悬浮窗
+                        // 窗口在前台 → 隐藏主窗口，显示悬浮窗（统一经由 show_widget_for_tray 发射事件与交接番茄窗）
                         let _ = window.hide();
-                        // 悬浮窗被禁用时（widget_enabled='0'）不显示
-                        let widget_enabled = if let Some(state) = app.try_state::<crate::AppState>()
-                        {
-                            state
-                                .db()
-                                .ok()
-                                .and_then(|db| {
-                                    db.query_row(
-                                        "SELECT value FROM settings WHERE key = 'widget_enabled'",
-                                        rusqlite::params![],
-                                        |row| row.get::<_, String>(0),
-                                    )
-                                    .ok()
-                                })
-                                .map(|v| v != "0")
-                                .unwrap_or(true)
-                        } else {
-                            true
-                        };
-                        if widget_enabled {
-                            if let Some(widget) = app.get_webview_window("widget") {
-                                let _ = widget.show();
-                            }
-                        }
+                        let _ = crate::commands::widget_commands::show_widget_for_tray(app);
                     } else {
-                        // 不可见 / 最小化 / 在后台 → 显示主窗口，隐藏悬浮窗
+                        // 不可见 / 最小化 / 在后台 → 显示主窗口，未钉住时隐藏悬浮窗
                         let _ = window.unminimize();
                         let _ = window.show();
                         let _ = window.set_focus();
-                        if let Some(widget) = app.get_webview_window("widget") {
-                            let _ = widget.hide();
-                        }
+                        let _ = crate::commands::widget_commands::hide_widget_if_unpinned(app);
                     }
                 }
             }
