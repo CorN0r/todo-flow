@@ -143,34 +143,34 @@ export function BreakdownPanel({
   };
 
   return (
-    <div className="rounded-xl border border-[#7C72F6]/25 bg-[#FAFAFF] dark:bg-white/[0.03] p-3 space-y-3" data-testid="ai-breakdown-panel">
+    <div className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-recessed)]/65 p-3.5 space-y-3" data-testid="ai-breakdown-panel">
       {/* 头部:模型 + 状态 + 取消/关闭 */}
       <div className="flex items-center gap-2">
-        <Sparkles size={13} className="text-[#7C72F6] shrink-0" />
-        <span className="text-[12px] font-medium text-[#111827] dark:text-white/90 flex-1 truncate">
+        <Sparkles size={13} className="text-[var(--accent-ink)] shrink-0" />
+        <span className="text-[12px] font-medium text-[var(--ink-primary)] flex-1 truncate">
           AI 拆解
           {done && session?.modelSnapshot && (
-            <span className="ml-1.5 text-[11px] text-[#9CA3AF] font-normal">{session.modelSnapshot}</span>
+            <span className="ml-1.5 text-[11px] text-[var(--ink-tertiary)] font-normal">{session.modelSnapshot}</span>
           )}
         </span>
         {(generating || starting) && !done && (
           <>
-            <Loader2 size={13} className="animate-spin text-[#7C72F6]" />
+            <Loader2 size={13} className="animate-spin text-[var(--accent-ink)]" />
             <button
               onClick={cancel}
-              className="text-[11px] px-2 py-0.5 rounded-full text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30"
+              className="text-[11px] px-2 py-0.5 rounded-md text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors"
             >
               取消
             </button>
           </>
         )}
-        <button onClick={onClose} className="text-[#9CA3AF] hover:text-[#111827] dark:hover:text-white/90">
+        <button onClick={onClose} className="text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors">
           <X size={14} />
         </button>
       </div>
 
       {/* 输入范围说明 */}
-      <p className="flex items-start gap-1 text-[11px] text-[#9CA3AF]">
+      <p className="flex items-start gap-1.5 text-[11px] text-[var(--ink-tertiary)] leading-relaxed">
         <Info size={11} className="mt-0.5 shrink-0" />
         仅发送:任务标题、描述文本、现有子任务与你的补充要求;不包含图片、附件或链接。
       </p>
@@ -184,13 +184,13 @@ export function BreakdownPanel({
               if (session) setUserNote(taskId, e.target.value);
             }}
             placeholder="补充要求(可选,一句话)"
-            className="flex-1 text-[12px] px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-white/[0.10] bg-transparent outline-none focus:border-[#7C72F6] text-[#111827] dark:text-white/90"
+            className="flex-1 text-[12px] px-2.5 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] outline-none focus:border-[var(--line-strong)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors"
           />
           <button
             onClick={() => generate(session?.userNote ?? '')}
             disabled={starting || otherBusy}
             title={otherBusy ? '该任务正在润色,请先等它完成' : undefined}
-            className="shrink-0 inline-flex items-center gap-1 text-[12px] px-3 py-1.5 rounded-lg bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="shrink-0 inline-flex items-center gap-1 text-[12px] font-medium px-3 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors pressable"
           >
             {starting ? <Loader2 size={12} className="animate-spin" /> : session?.items.length ? <RefreshCw size={12} /> : <Sparkles size={12} />}
             {session?.items.length ? '重新生成' : '生成'}
@@ -200,11 +200,11 @@ export function BreakdownPanel({
 
       {/* 生成中进度 */}
       {generating && (
-        <div className="rounded-lg bg-[#F3F4F6] dark:bg-white/[0.04] px-3 py-2 space-y-1" data-testid="ai-breakdown-progress">
-          <p className="text-[11px] text-[#6B7280]">
+        <div className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--line-hairline)] px-3 py-2 space-y-1" data-testid="ai-breakdown-progress">
+          <p className="text-[11px] text-[var(--ink-secondary)] tabular-nums">
             已等待 {elapsed} 秒 · {generatedChars > 0 ? `已生成 ${generatedChars} 字` : '等待模型响应…(高峰期可能较久,可离开本页)'}
           </p>
-          <div className="text-[11px] text-[#6B7280] font-mono break-all max-h-20 overflow-hidden">
+          <div className="text-[11px] text-[var(--ink-tertiary)] font-mono break-all max-h-20 overflow-hidden">
             {progressText || '正在生成…(可离开本页,生成会继续)'}
           </div>
         </div>
@@ -212,7 +212,7 @@ export function BreakdownPanel({
 
       {/* 错误:保留已有候选 */}
       {failed && !generating && (
-        <div className="flex items-start gap-1.5 rounded-lg bg-[#FEF2F2] dark:bg-red-950/20 px-3 py-2 text-[12px] text-[#EF4444]" data-testid="ai-breakdown-error">
+        <div className="flex items-start gap-1.5 rounded-lg bg-[var(--signal-danger-soft)] px-3 py-2 text-[12px] text-[var(--signal-danger)]" data-testid="ai-breakdown-error">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>{session?.error}</span>
         </div>
@@ -220,10 +220,10 @@ export function BreakdownPanel({
 
       {/* 假设 */}
       {showResults && (session?.assumptions.length ?? 0) > 0 && (
-        <div className="rounded-lg bg-[#FFFBEB] dark:bg-amber-950/20 px-3 py-2 space-y-1">
-          <p className="text-[11px] font-medium text-[#F59E0B]">生成时做了以下假设,请确认:</p>
+        <div className="rounded-lg border-l-2 border-[var(--signal-warning)] bg-[var(--signal-warning-soft)] px-3 py-2 space-y-1">
+          <p className="text-[11px] font-medium text-[var(--signal-warning)]">生成时做了以下假设,请确认:</p>
           {session?.assumptions.map((a, i) => (
-            <p key={i} className="text-[12px] text-[#92400E] dark:text-amber-200/80">· {a}</p>
+            <p key={i} className="text-[12px] text-[var(--ink-secondary)]">· {a}</p>
           ))}
         </div>
       )}
@@ -239,8 +239,8 @@ export function BreakdownPanel({
                 className={cn(
                   'rounded-lg border px-2.5 py-2 space-y-1.5 transition-colors',
                   d.selected
-                    ? 'border-[#7C72F6]/30 bg-white dark:bg-[#1e1e32]'
-                    : 'border-[#F3F4F6] dark:border-white/[0.05] bg-[#FAFAFA] dark:bg-white/[0.02]',
+                    ? 'border-[var(--line-strong)] bg-[var(--surface-elevated)]'
+                    : 'border-[var(--line-hairline)] bg-transparent opacity-65',
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -248,7 +248,9 @@ export function BreakdownPanel({
                     onClick={() => toggleItem(taskId, i)}
                     className={cn(
                       'w-[16px] h-[16px] rounded border-[1.5px] flex items-center justify-center shrink-0 transition-colors',
-                      d.selected ? 'bg-[#7C72F6] border-[#7C72F6] text-white' : 'border-[#D1D5DB] hover:border-[#7C72F6]',
+                      d.selected
+                        ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-primary-ink)]'
+                        : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
                     )}
                     aria-label={d.selected ? '取消勾选' : '勾选'}
                   >
@@ -257,10 +259,10 @@ export function BreakdownPanel({
                   <input
                     value={d.title}
                     onChange={(e) => setItem(taskId, i, { title: e.target.value })}
-                    className="flex-1 text-[13px] bg-transparent outline-none text-[#111827] dark:text-white/90"
+                    className="flex-1 text-[13px] bg-transparent outline-none text-[var(--ink-primary)]"
                   />
                   {dup && (
-                    <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-[#FFFBEB] text-[#F59E0B]" title={dup}>
+                    <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-md bg-[var(--signal-warning-soft)] text-[var(--signal-warning)]" title={dup}>
                       同名
                     </span>
                   )}
@@ -270,7 +272,7 @@ export function BreakdownPanel({
                   onChange={(e) => setItem(taskId, i, { instructions: e.target.value })}
                   placeholder="执行说明(可编辑)"
                   rows={d.instructions ? 2 : 1}
-                  className="w-full text-[12px] bg-transparent outline-none text-[#6B7280] dark:text-white/60 resize-y"
+                  className="w-full text-[12px] bg-transparent outline-none text-[var(--ink-secondary)] placeholder:text-[var(--ink-muted)] resize-y"
                 />
               </div>
             );
@@ -281,11 +283,11 @@ export function BreakdownPanel({
       {/* 底部:采纳 */}
       {showResults && (
         <div className="flex items-center justify-between pt-1">
-          <span className="text-[11px] text-[#6B7280]">本次将添加 {selectedCount} 个子任务(来源标记为 AI)</span>
+          <span className="text-[11px] text-[var(--ink-tertiary)]">本次将添加 {selectedCount} 个子任务(来源标记为 AI)</span>
           <button
             onClick={apply}
             disabled={selectedCount === 0}
-            className="inline-flex items-center gap-1 text-[12px] px-3.5 py-1.5 rounded-lg bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-40 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1 text-[12px] font-medium px-3.5 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors pressable"
             data-testid="ai-breakdown-apply"
           >
             采纳

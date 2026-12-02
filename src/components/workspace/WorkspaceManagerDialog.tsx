@@ -23,11 +23,11 @@ type Panel =
   | { kind: 'rename'; workspace: WorkspaceInfo }
   | { kind: 'delete'; workspace: WorkspaceInfo };
 
-const INPUT_CLS = 'h-4 w-4 rounded border-[#D1D5DB] dark:border-white/[0.2] accent-[#7C72F6] cursor-pointer';
-const PRIMARY_CLS = 'h-8 px-3 rounded-lg inline-flex items-center gap-1.5 bg-[#7C72F6] text-white text-[13px] font-medium hover:bg-[#6C63E0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
-const SECONDARY_CLS = 'h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-[13px] text-[#374151] dark:text-[#C4C4CC] border border-[#E5E7EB] dark:border-white/[0.07] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
-const DANGER_CLS = 'h-8 px-3 rounded-lg text-[13px] font-medium text-white bg-red-500 hover:bg-red-600 disabled:opacity-50 transition-colors';
-const TEXT_INPUT_CLS = 'h-8 w-full px-2.5 rounded-lg text-[13px] bg-white dark:bg-white/[0.04] border border-[#E5E7EB] dark:border-white/[0.07] text-[#111827] dark:text-white outline-none focus:ring-1 focus:ring-[#7C72F6] placeholder:text-[#9CA3AF]';
+const INPUT_CLS = 'h-4 w-4 rounded border-[var(--line-strong)] accent-[var(--action-primary)] cursor-pointer';
+const PRIMARY_CLS = 'h-8 px-3 rounded-lg inline-flex items-center gap-1.5 bg-[var(--action-primary)] text-[var(--action-primary-ink)] text-[13px] font-medium hover:bg-[var(--action-primary-hover)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors pressable';
+const SECONDARY_CLS = 'h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-[13px] text-[var(--ink-secondary)] border border-[var(--line-subtle)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors';
+const DANGER_CLS = 'h-8 px-3 rounded-lg text-[13px] font-medium text-white bg-[var(--signal-danger)] hover:opacity-90 disabled:opacity-45 transition-opacity pressable';
+const TEXT_INPUT_CLS = 'h-8 w-full px-2.5 rounded-lg text-[13px] bg-[var(--surface-recessed)] border border-[var(--line-subtle)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] focus:bg-[var(--surface-elevated)] placeholder:text-[var(--ink-muted)] transition-colors';
 
 const DB_FILE_FILTER = [{ name: 'SQLite Database', extensions: ['db'] }];
 
@@ -111,17 +111,17 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
     <Portal>
       <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="workspace-manager-title">
         <div
-          className={cn('absolute inset-0', isGlass ? 'bg-black/50 backdrop-blur-sm' : 'bg-black/40')}
+          className={cn('absolute inset-0 bg-[var(--scrim)]', isGlass && 'backdrop-blur-sm')}
           onClick={() => { if (!busy && panel.kind === 'none') onClose(); }}
         />
-        <div className={cn('relative w-full max-w-[560px] max-h-[85vh] flex flex-col rounded-2xl', dialogSurface(isGlass, 'shadow-2xl'))}>
+        <div className={cn('relative w-full max-w-[560px] max-h-[85vh] flex flex-col rounded-2xl', dialogSurface(isGlass, 'shadow-[var(--popover-shadow)]'))}>
           <header className="flex items-start gap-3 p-5 pb-4 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-[rgba(124,114,246,0.1)] flex items-center justify-center shrink-0">
-              <Layers size={18} className="text-[#7C72F6]" />
+            <div className="w-8 h-8 rounded-lg bg-[var(--surface-recessed)] flex items-center justify-center shrink-0">
+              <Layers size={16} className="text-[var(--ink-primary)]" />
             </div>
             <div className="flex-1 min-w-0">
-              <h3 id="workspace-manager-title" className="text-[16px] font-bold text-[#111827] dark:text-white">{t('workspace.manageTitle')}</h3>
-              <p className="mt-1 text-[12px] leading-relaxed text-[#6B7280] dark:text-[#9CA3AF]">{t('workspace.manageHint')}</p>
+              <h3 id="workspace-manager-title" className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">{t('workspace.manageTitle')}</h3>
+              <p className="mt-1 text-[12px] leading-relaxed text-[var(--ink-tertiary)]">{t('workspace.manageHint')}</p>
             </div>
             <button onClick={onClose} disabled={busy} aria-label={t('common.close')} className={SECONDARY_CLS}>✕</button>
           </header>
@@ -137,7 +137,7 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-4">
+          <div className="flex-1 min-h-0 overflow-y-auto scroll-popover pl-5 pr-2.5 pb-4">
             {panel.kind === 'create' && (
               <NameForm
                 title={t('workspace.new')}
@@ -181,8 +181,8 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
                       className={cn(
                         'rounded-xl border p-3 transition-colors',
                         workspace.is_active
-                          ? 'border-[#7C72F6]/40 bg-[rgba(124,114,246,0.06)] dark:bg-[rgba(124,114,246,0.08)]'
-                          : 'border-[#E5E7EB] dark:border-white/[0.07]',
+                          ? 'border-[var(--line-strong)] bg-[var(--surface-selected)]'
+                          : 'border-[var(--line-hairline)]',
                       )}
                       data-testid="workspace-row"
                       data-active={workspace.is_active ? 'true' : 'false'}
@@ -198,11 +198,11 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
                         />
                       ) : panel.kind === 'delete' && openHere ? (
                         <div className="space-y-2" role="alertdialog" aria-label={t('workspace.confirmDelete')}>
-                          <p className="text-[13px] leading-relaxed text-red-700 dark:text-red-300">
+                          <p className="text-[13px] leading-relaxed text-[var(--signal-danger)]">
                             {t('workspace.deleteConfirm', { name: workspace.name, count: workspace.task_count })}
                           </p>
                           {workspace.is_active && (
-                            <p className="text-[12px] text-red-600/80 dark:text-red-400/80">{t('workspace.deleteActiveHint')}</p>
+                            <p className="text-[12px] text-[var(--signal-danger)] opacity-80">{t('workspace.deleteActiveHint')}</p>
                           )}
                           <div className="flex justify-end gap-2">
                             <button onClick={() => setPanel({ kind: 'none' })} disabled={busy} className={SECONDARY_CLS}>{t('common.cancel')}</button>
@@ -213,17 +213,17 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
                         </div>
                       ) : (
                         <div className="flex items-center gap-3">
-                          <Layers size={16} className={workspace.is_active ? 'text-[#7C72F6]' : 'text-[#9CA3AF]'} />
+                          <Layers size={15} className={workspace.is_active ? 'text-[var(--ink-primary)]' : 'text-[var(--ink-muted)]'} />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="truncate text-[14px] font-medium text-[#111827] dark:text-white/90">{workspace.name}</span>
+                              <span className="truncate text-[13.5px] font-medium text-[var(--ink-primary)]">{workspace.name}</span>
                               {workspace.is_active && (
-                                <span className="shrink-0 px-1.5 py-px rounded text-[11px] font-medium bg-[rgba(124,114,246,0.12)] text-[#7C72F6]">
+                                <span className="shrink-0 px-1.5 py-px rounded-md text-[11px] font-medium bg-[var(--surface-active)] text-[var(--ink-primary)]">
                                   {t('workspace.current')}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[12px] text-[#6B7280] dark:text-[#9CA3AF]">
+                            <p className="text-[12px] text-[var(--ink-tertiary)] tabular-nums">
                               {t('workspace.taskCount', { count: workspace.task_count })}
                               {' · '}
                               {workspace.last_activated_at
@@ -241,7 +241,7 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
                             disabled={busy}
                             aria-label={t('workspace.rename')}
                             title={t('workspace.rename')}
-                            className="p-1.5 rounded-lg text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] hover:text-[#111827] dark:hover:text-white disabled:opacity-50 transition-colors"
+                            className="p-1.5 rounded-lg text-[var(--ink-tertiary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] disabled:opacity-50 transition-colors"
                           >
                             <Pencil size={14} />
                           </button>
@@ -250,7 +250,7 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
                             disabled={busy || list.length <= 1}
                             aria-label={t('common.delete')}
                             title={list.length <= 1 ? t('workspace.lastOneHint') : t('common.delete')}
-                            className="p-1.5 rounded-lg text-[#6B7280] dark:text-[#9CA3AF] hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                            className="p-1.5 rounded-lg text-[var(--ink-tertiary)] hover:bg-[var(--signal-danger-soft)] hover:text-[var(--signal-danger)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             data-testid="workspace-delete"
                           >
                             <Trash2 size={14} />

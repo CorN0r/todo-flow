@@ -52,22 +52,22 @@ const PAPER_NOISE =
 const SKINS: Record<NoteStyle, NoteSkin> = {
   minimal: {
     wrapperClass: 'w-[280px] box-border p-[14px]',
-    cardClass: 'w-full rounded-[12px] border border-[#E8E8ED] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(0,0,0,0.05),0_12px_28px_rgba(0,0,0,0.07)] overflow-hidden transition-[scale] duration-200 ease-out hover:scale-[1.02]',
+    cardClass: 'w-full rounded-[12px] border border-[#E5E4E0] bg-[#FFFFFF] shadow-[0_2px_8px_rgba(0,0,0,0.04),0_12px_28px_rgba(0,0,0,0.06)] overflow-hidden transition-[scale] duration-200 ease-out hover:scale-[1.02]',
     contentClass: 'pl-[14px] pr-3 py-3',
-    titleClass: 'text-[#1D1D1F]',
-    subtextClass: 'text-[#1D1D1F]',
-    subtextDoneClass: 'text-[#8E8E93]',
-    metaClass: 'text-[#8E8E93]',
-    chipClass: 'bg-transparent border border-[#E8E8ED] text-[#6E6E73]',
-    actionBtnClass: 'hover:bg-[#F2F2F7]',
-    actionIconClass: 'text-[#8E8E93]',
-    pinActiveClass: 'text-[#7C72F6]',
-    checkboxDoneClass: 'bg-[#7C72F6] border-[#7C72F6] text-white',
-    checkboxIdleClass: 'border-[#D1D5DB] hover:border-[#7C72F6]',
-    countdownColor: '#D97706',
-    countdownOverdueColor: '#EF4444',
-    ringTrack: '#E5E5EA',
-    ringText: '#1D1D1F',
+    titleClass: 'text-[#141413]',
+    subtextClass: 'text-[#2D2D2A]',
+    subtextDoneClass: 'text-[#8C8B86]',
+    metaClass: 'text-[#8C8B86]',
+    chipClass: 'bg-[#F5F5F3] border border-[#E5E4E0] text-[#575652]',
+    actionBtnClass: 'hover:bg-[#F2F1ED]',
+    actionIconClass: 'text-[#8C8B86]',
+    pinActiveClass: 'text-[#18181B]',
+    checkboxDoneClass: 'bg-[#18181B] border-[#18181B] text-[#FFFFFF]',
+    checkboxIdleClass: 'border-[#C8C7C2] hover:border-[#18181B]',
+    countdownColor: '#9A7228',
+    countdownOverdueColor: '#B83B3B',
+    ringTrack: '#ECEBE7',
+    ringText: '#141413',
     ringGlow: false,
   },
   glass: {
@@ -75,50 +75,50 @@ const SKINS: Record<NoteStyle, NoteSkin> = {
     // 阴影收进 cardStyle:与内高光 inset 共存于同一个 boxShadow,避免 class/style 打架
     cardClass: 'w-full rounded-[20px] overflow-hidden transition-[scale] duration-200 ease-out hover:scale-[1.02]',
     cardStyle: {
-      background: 'rgba(24,24,38,0.62)',
-      backdropFilter: 'blur(20px) saturate(1.4)',
-      WebkitBackdropFilter: 'blur(20px) saturate(1.4)',
-      border: '1px solid rgba(255,255,255,0.08)',
+      background: 'linear-gradient(145deg, rgba(24,28,54,0.80) 0%, rgba(18,32,64,0.78) 100%)',
+      backdropFilter: 'blur(22px) saturate(1.4)',
+      WebkitBackdropFilter: 'blur(22px) saturate(1.4)',
+      border: '1px solid rgba(255,255,255,0.12)',
       boxShadow:
-        '0 4px 16px rgba(0,0,0,0.22), 0 16px 40px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.07)',
+        '0 4px 18px rgba(6,10,28,0.32), 0 16px 40px rgba(6,10,28,0.26), inset 0 1px 0 rgba(255,255,255,0.12)',
     },
     contentClass: 'pl-[14px] pr-3 py-3',
-    titleClass: 'text-[#FFFFFF]',
-    subtextClass: 'text-[rgba(255,255,255,0.7)]',
-    subtextDoneClass: 'text-[rgba(255,255,255,0.45)]',
-    metaClass: 'text-[rgba(255,255,255,0.5)]',
-    chipClass: 'bg-[rgba(255,255,255,0.12)] text-[rgba(255,255,255,0.75)]',
-    actionBtnClass: 'hover:bg-[rgba(255,255,255,0.12)]',
-    actionIconClass: 'text-[rgba(255,255,255,0.7)]',
-    pinActiveClass: 'text-[#7C72F6]',
-    checkboxDoneClass: 'bg-[#7C72F6] border-[#7C72F6] text-white',
-    checkboxIdleClass: 'border-[rgba(255,255,255,0.45)] hover:border-[#FFFFFF]',
-    countdownColor: '#F59E0B',
-    countdownOverdueColor: '#EF4444',
-    ringTrack: 'rgba(255,255,255,0.18)',
-    ringText: '#FFFFFF',
-    ringGlow: true,
+    titleClass: 'text-[#F8FAFC]',
+    subtextClass: 'text-[rgba(240,244,255,0.78)]',
+    subtextDoneClass: 'text-[rgba(180,188,210,0.45)]',
+    metaClass: 'text-[rgba(180,188,210,0.58)]',
+    chipClass: 'bg-[rgba(134,120,248,0.16)] text-[#D6D0FF]',
+    actionBtnClass: 'hover:bg-[rgba(255,255,255,0.11)]',
+    actionIconClass: 'text-[rgba(220,226,245,0.70)]',
+    pinActiveClass: 'text-[#B3A8FF]',
+    checkboxDoneClass: 'bg-[#8678F8] border-[#8678F8] text-white',
+    checkboxIdleClass: 'border-[rgba(255,255,255,0.38)] hover:border-[#B3A8FF]',
+    countdownColor: '#E0B268',
+    countdownOverdueColor: '#E47B82',
+    ringTrack: 'rgba(255,255,255,0.14)',
+    ringText: '#F8FAFC',
+    ringGlow: false,
   },
   paper: {
     // 外层留白:胶带探出卡片顶边 10px,卡片旋转 ±4px + 阴影晕开不越出窗口
     wrapperClass: 'w-[280px] box-border p-[14px] pt-[16px]',
-    cardClass: 'w-full rounded-[6px] rotate-[-1.5deg] hover:rotate-0 hover:scale-[1.02] transition-[transform,rotate,scale,box-shadow] duration-200 ease-out shadow-[0_8px_20px_rgba(93,78,55,0.2)] hover:shadow-[0_14px_30px_rgba(93,78,55,0.3)]',
-    cardStyle: { background: 'linear-gradient(180deg,#FFE9A8,#F7DC8E)' },
+    cardClass: 'w-full rounded-[6px] rotate-[-1.2deg] hover:rotate-0 hover:scale-[1.02] transition-[transform,rotate,scale,box-shadow] duration-200 ease-out shadow-[0_8px_20px_rgba(93,78,55,0.18)] hover:shadow-[0_14px_30px_rgba(93,78,55,0.26)]',
+    cardStyle: { background: 'linear-gradient(180deg,#FBF0C9,#F3E2A9)' },
     contentClass: 'pl-[14px] pr-3 pb-3 pt-[18px]',
-    titleClass: 'text-[#5D4E37]',
-    subtextClass: 'text-[#5D4E37]',
+    titleClass: 'text-[#4D3F2D]',
+    subtextClass: 'text-[#524431]',
     subtextDoneClass: 'text-[#8A7961]',
     metaClass: 'text-[#8A7961]',
-    chipClass: 'bg-[rgba(93,78,55,0.12)] text-[#5D4E37]',
-    actionBtnClass: 'hover:bg-[rgba(93,78,55,0.12)]',
+    chipClass: 'bg-[rgba(93,78,55,0.10)] text-[#524431]',
+    actionBtnClass: 'hover:bg-[rgba(93,78,55,0.10)]',
     actionIconClass: 'text-[#8A7961]',
-    pinActiveClass: 'text-[#F97316]',
-    checkboxDoneClass: 'bg-[#F97316] border-[#F97316] text-white',
-    checkboxIdleClass: 'border-[rgba(93,78,55,0.45)] hover:border-[#F97316]',
+    pinActiveClass: 'text-[#B85A2A]',
+    checkboxDoneClass: 'bg-[#B85A2A] border-[#B85A2A] text-white',
+    checkboxIdleClass: 'border-[rgba(93,78,55,0.42)] hover:border-[#B85A2A]',
     countdownColor: '#8A7961',
-    countdownOverdueColor: '#EF4444',
-    ringTrack: 'rgba(93,78,55,0.15)',
-    ringText: '#5D4E37',
+    countdownOverdueColor: '#B83B3B',
+    ringTrack: 'rgba(93,78,55,0.14)',
+    ringText: '#4D3F2D',
     ringGlow: false,
   },
 };
@@ -283,26 +283,26 @@ export function NoteCard({ task, children, style, alwaysOnTop, collapsed, onTogg
             style={skin.cardStyle}>
             {/* 皮肤装饰(逾期时 glass 色带 / minimal 竖条呼吸脉动,paper 保持静态;已完成任务不脉动) */}
             {style === 'minimal' && (
-              <div className={cn('absolute left-0 top-0 bottom-0 w-[4px]', overdue && !task.is_completed && 'note-overdue-breath')}
+              <div className={cn('absolute left-0 top-0 bottom-0 w-[3px]', overdue && !task.is_completed && 'note-overdue-breath')}
                 style={{ backgroundColor: priorityColor }} />
             )}
             {style === 'glass' && (
-              <div className={cn('absolute left-0 right-0 top-0 h-[3px]', overdue && !task.is_completed && 'note-overdue-breath')}
-                style={{ backgroundColor: priorityColor, boxShadow: `0 0 12px ${priorityColor}66` }} />
+              <div className={cn('absolute left-0 right-0 top-0 h-[2px]', overdue && !task.is_completed && 'note-overdue-breath')}
+                style={{ backgroundColor: priorityColor }} />
             )}
             {style === 'paper' && (
               <>
                 <div className="absolute inset-0 rounded-[6px] pointer-events-none"
-                  style={{ backgroundImage: `url("${PAPER_NOISE}")`, opacity: 0.04 }} />
-                <div className="absolute left-1/2 top-[-10px] z-10 h-[20px] w-[64px] rounded-[2px] pointer-events-none"
+                  style={{ backgroundImage: `url("${PAPER_NOISE}")`, opacity: 0.035 }} />
+                <div className="absolute left-1/2 top-[-10px] z-10 h-[19px] w-[62px] rounded-[2px] pointer-events-none"
                   style={{
-                    transform: 'translateX(-50%) rotate(-4deg)',
-                    background: 'rgba(249,115,22,0.55)',
+                    transform: 'translateX(-50%) rotate(-3deg)',
+                    background: 'rgba(196,128,62,0.42)',
                     backdropFilter: 'blur(1px)',
-                    boxShadow: '0 1px 3px rgba(93,78,55,0.18)',
+                    boxShadow: '0 1px 3px rgba(93,78,55,0.15)',
                   }} />
-                <div className="absolute bottom-0 right-0 w-[22px] h-[22px] rounded-br-[6px] pointer-events-none"
-                  style={{ background: 'linear-gradient(315deg, #FFF3C4 0%, #F0D98C 45%, rgba(93,78,55,0.22) 50%, rgba(93,78,55,0.06) 58%, rgba(93,78,55,0) 70%)' }} />
+                <div className="absolute bottom-0 right-0 w-[20px] h-[20px] rounded-br-[6px] pointer-events-none"
+                  style={{ background: 'linear-gradient(315deg, #FAF1D4 0%, #EAD69C 45%, rgba(93,78,55,0.18) 50%, rgba(93,78,55,0.05) 58%, rgba(93,78,55,0) 70%)' }} />
               </>
             )}
 

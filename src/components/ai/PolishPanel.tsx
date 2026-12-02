@@ -116,32 +116,32 @@ export function PolishPanel({
     done && session !== undefined && currentDescriptionText.trim() !== session.baseDescriptionText.trim();
 
   return (
-    <div className="rounded-xl border border-[#7C72F6]/25 bg-[#FAFAFF] dark:bg-white/[0.03] p-3 space-y-2.5" data-testid="ai-polish-panel">
+    <div className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-recessed)]/65 p-3.5 space-y-2.5" data-testid="ai-polish-panel">
       <div className="flex items-center gap-2">
-        <PenLine size={13} className="text-[#7C72F6] shrink-0" />
-        <span className="text-[12px] font-medium text-[#111827] dark:text-white/90 flex-1 truncate">
+        <PenLine size={13} className="text-[var(--accent-ink)] shrink-0" />
+        <span className="text-[12px] font-medium text-[var(--ink-primary)] flex-1 truncate">
           AI 润色描述
           {done && session?.modelSnapshot && (
-            <span className="ml-1.5 text-[11px] text-[#9CA3AF] font-normal">{session.modelSnapshot}</span>
+            <span className="ml-1.5 text-[11px] text-[var(--ink-tertiary)] font-normal">{session.modelSnapshot}</span>
           )}
         </span>
         {(generating || starting) && (
           <>
-            <Loader2 size={13} className="animate-spin text-[#7C72F6]" />
+            <Loader2 size={13} className="animate-spin text-[var(--accent-ink)]" />
             <button
               onClick={cancel}
-              className="text-[11px] px-2 py-0.5 rounded-full text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30"
+              className="text-[11px] px-2 py-0.5 rounded-md text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors"
             >
               取消
             </button>
           </>
         )}
-        <button onClick={onClose} className="text-[#9CA3AF] hover:text-[#111827] dark:hover:text-white/90">
+        <button onClick={onClose} className="text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors">
           <X size={14} />
         </button>
       </div>
 
-      <p className="flex items-start gap-1 text-[11px] text-[#9CA3AF]">
+      <p className="flex items-start gap-1.5 text-[11px] text-[var(--ink-tertiary)] leading-relaxed">
         <Info size={11} className="mt-0.5 shrink-0" />
         仅发送任务标题、描述文本与子任务标题;结果可编辑,采纳后仅替换描述字段。
         {currentDescriptionText.trim() ? '' : '当前描述为空,将根据标题生成。'}
@@ -157,24 +157,24 @@ export function PolishPanel({
           }}
           maxLength={200}
           placeholder="润色方向(可选,如:更正式 / 精简到三句话 / 突出数据成果)"
-          className="w-full text-[12px] px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-white/[0.10] bg-transparent outline-none focus:border-[#7C72F6] text-[#111827] dark:text-white/90"
+          className="w-full text-[12px] px-2.5 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] outline-none focus:border-[var(--line-strong)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] transition-colors"
           data-testid="ai-polish-note"
         />
       )}
 
       {generating && (
-        <div className="rounded-lg bg-[#F3F4F6] dark:bg-white/[0.04] px-3 py-2 space-y-1" data-testid="ai-polish-progress">
-          <p className="text-[11px] text-[#6B7280]">
+        <div className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--line-hairline)] px-3 py-2 space-y-1" data-testid="ai-polish-progress">
+          <p className="text-[11px] text-[var(--ink-secondary)] tabular-nums">
             已等待 {elapsed} 秒 · {generatedChars > 0 ? `已生成 ${generatedChars} 字` : '等待模型响应…(高峰期可能较久,可离开本页)'}
           </p>
-          <div className="text-[11px] text-[#6B7280] font-mono break-all max-h-16 overflow-hidden">
+          <div className="text-[11px] text-[var(--ink-tertiary)] font-mono break-all max-h-16 overflow-hidden">
             {progressText || '正在生成…(可离开本页,生成会继续)'}
           </div>
         </div>
       )}
 
       {(failed || starting) && !generating && (
-        <div className="flex items-start gap-1.5 rounded-lg bg-[#FEF2F2] dark:bg-red-950/20 px-3 py-2 text-[12px] text-[#EF4444]" data-testid="ai-polish-error">
+        <div className="flex items-start gap-1.5 rounded-lg bg-[var(--signal-danger-soft)] px-3 py-2 text-[12px] text-[var(--signal-danger)]" data-testid="ai-polish-error">
           <AlertTriangle size={12} className="mt-0.5 shrink-0" />
           <span>{failed ? session?.error : ''}</span>
         </div>
@@ -186,7 +186,7 @@ export function PolishPanel({
             onClick={generate}
             disabled={otherBusy}
             title={otherBusy ? '该任务正在生成拆解,请先等它完成' : undefined}
-            className="text-[12px] px-3.5 py-1.5 rounded-lg bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+            className="text-[12px] font-medium px-3.5 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors pressable"
           >
             <PenLine size={12} />重试
           </button>
@@ -196,7 +196,7 @@ export function PolishPanel({
       {done && (
         <>
           {baseChanged && (
-            <p className="text-[11px] text-[#F59E0B]" data-testid="ai-polish-stale">
+            <p className="text-[11px] text-[var(--signal-warning)]" data-testid="ai-polish-stale">
               生成后任务描述有改动,以下结果基于旧内容;采纳将覆盖当前描述。
             </p>
           )}
@@ -204,11 +204,11 @@ export function PolishPanel({
             value={session?.text ?? ''}
             onChange={(e) => setText(taskId, e.target.value)}
             rows={Math.min(10, Math.max(3, (session?.text ?? '').split('\n').length + 1))}
-            className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#D1D5DB] dark:border-white/[0.10] bg-transparent outline-none focus:border-[#7C72F6] text-[#111827] dark:text-white/90 resize-y"
+            className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] outline-none focus:border-[var(--line-strong)] text-[var(--ink-primary)] resize-y transition-colors"
             data-testid="ai-polish-draft"
           />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-[#9CA3AF]">
+            <span className="text-[11px] text-[var(--ink-tertiary)] tabular-nums">
               {(session?.text ?? '').trim().length} 字
             </span>
             <div className="flex items-center gap-2">
@@ -216,14 +216,14 @@ export function PolishPanel({
                 onClick={generate}
                 disabled={otherBusy}
                 title={otherBusy ? '该任务正在生成拆解,请先等它完成' : undefined}
-                className="text-[12px] px-2.5 py-1.5 rounded-lg text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                className="text-[12px] px-2.5 py-1.5 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
               >
                 重新生成
               </button>
               <button
                 onClick={adopt}
                 disabled={!(session?.text ?? '').trim()}
-                className="text-[12px] px-3.5 py-1.5 rounded-lg bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-40 disabled:cursor-not-allowed"
+                className="text-[12px] font-medium px-3.5 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors pressable"
                 data-testid="ai-polish-adopt"
               >
                 采纳
@@ -239,7 +239,7 @@ export function PolishPanel({
             onClick={generate}
             disabled={starting || otherBusy}
             title={otherBusy ? '该任务正在生成拆解,请先等它完成' : undefined}
-            className="text-[12px] px-3.5 py-1.5 rounded-lg bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+            className="text-[12px] font-medium px-3.5 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors pressable"
           >
             {starting ? <Loader2 size={12} className="animate-spin" /> : <PenLine size={12} />}
             {currentDescriptionText.trim() ? '开始润色' : '生成描述'}

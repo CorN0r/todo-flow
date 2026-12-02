@@ -16,15 +16,6 @@ interface MenuPlacement {
   width: number;
 }
 
-/**
- * 侧边栏顶部的工作区切换器:始终显示当前工作区的名称,点开可以切换或进入管理。
- * 切换会重启应用,进行中的番茄钟会保留;提醒只对当前工作区生效。
- *
- * 菜单按项目约定用 Portal + 固定定位:侧边栏是带毛玻璃的层叠上下文,
- * 把菜单放在它里面会被后面的导航项盖住。
- *
- * 清单读不到、或当前环境不提供工作区时,显示调用方传入的回退内容;不传就什么都不渲染。
- */
 export function WorkspaceSwitcher({ collapsed, fallback }: { collapsed: boolean; fallback?: React.ReactNode }) {
   const { t } = useTranslation();
   const { data: workspaces } = useWorkspaces();
@@ -42,11 +33,9 @@ export function WorkspaceSwitcher({ collapsed, fallback }: { collapsed: boolean;
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
-  // 工作区只在桌面端提供
   if (getRepositories().platform.kind !== 'desktop') return <>{fallback}</>;
   const list = workspaces ?? [];
   const active = list.find((workspace) => workspace.is_active) ?? list[0];
-  // 清单还没读到(或读取失败):显示回退内容,不影响侧边栏其余部分
   if (!active) return <>{fallback}</>;
 
   const toggleMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -55,11 +44,10 @@ export function WorkspaceSwitcher({ collapsed, fallback }: { collapsed: boolean;
       return;
     }
     const rect = event.currentTarget.getBoundingClientRect();
-    // 展开时菜单在按钮正下方、与按钮同宽;折叠成图标栏时显示在按钮右侧
     setMenuAt(
       collapsed
         ? { left: rect.right + 6, top: rect.top, width: 216 }
-        : { left: rect.left, top: rect.bottom + 4, width: rect.width },
+        : { left: rect.left, top: rect.bottom + 6, width: Math.max(rect.width, 200) },
     );
     setOpen(true);
   };
@@ -76,7 +64,7 @@ export function WorkspaceSwitcher({ collapsed, fallback }: { collapsed: boolean;
         role="menu"
         aria-label={t('workspace.switcherLabel', { name: active.name })}
         style={{ left: menuAt.left, top: menuAt.top, width: menuAt.width }}
-        className={cn('fixed z-[200] rounded-xl shadow-xl p-1.5', menuSurface())}
+        className={cn('fixed z-[200] rounded-xl p-1.5', menuSurface())}
         data-testid="workspace-menu"
       >
         {list.map((workspace) => (
@@ -86,31 +74,31 @@ export function WorkspaceSwitcher({ collapsed, fallback }: { collapsed: boolean;
             role="menuitem"
             onClick={() => choose(workspace)}
             className={cn(
-              'w-full h-8 flex items-center gap-2 px-2.5 rounded-lg text-[13px] text-left transition-colors',
+              'w-full h-8 flex items-center gap-2 px-2.5 rounded-lg text-[13px] text-left transition-colors duration-150',
               workspace.is_active
-                ? 'bg-[rgba(124,114,246,0.1)] sidebar-selected font-medium dark:text-white'
-                : 'text-[#374151] dark:text-[#C4C4CC] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06]',
+                ? 'bg-[rgba(17,19,24,0.06)] sidebar-selected font-medium'
+                : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
             )}
             aria-current={workspace.is_active ? 'true' : undefined}
             data-testid="workspace-menu-item"
           >
-            <Layers size={14} className="shrink-0" />
+            <Layers size={13.5} strokeWidth={1.75} className="shrink-0 opacity-80" />
             <span className="flex-1 truncate">{workspace.name}</span>
-            {workspace.is_active && <span className="shrink-0 text-[11px]">{t('workspace.current')}</span>}
+            {workspace.is_active && <span className="shrink-0 text-[11px] opacity-70">{t('workspace.current')}</span>}
           </button>
         ))}
-        <div className="my-1 h-px bg-[#E5E7EB] dark:bg-white/[0.07]" />
+        <div className="my-1 h-px bg-[var(--line-hairline)]" />
         <button
           type="button"
           role="menuitem"
           onClick={() => { setOpen(false); setManagerOpen(true); }}
-          className="w-full h-8 flex items-center gap-2 px-2.5 rounded-lg text-[13px] text-left text-[#374151] dark:text-[#C4C4CC] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors"
+          className="w-full h-8 flex items-center gap-2 px-2.5 rounded-lg text-[13px] text-left text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-150"
           data-testid="workspace-open-manager"
         >
-          <Settings2 size={14} />
+          <Settings2 size={13.5} strokeWidth={1.75} />
           <span className="flex-1">{t('workspace.manage')}</span>
         </button>
-        <p className="px-2.5 pt-1.5 pb-1 text-[11px] leading-relaxed text-[#9CA3AF]">
+        <p className="px-2.5 pt-1.5 pb-1 text-[11px] leading-relaxed text-[var(--ink-tertiary)]">
           <span className="block">{t('workspace.restartHint')}</span>
           <span className="block">{t('workspace.reminderHint')}</span>
         </p>
@@ -129,14 +117,15 @@ export function WorkspaceSwitcher({ collapsed, fallback }: { collapsed: boolean;
           title={active.name}
           aria-label={t('workspace.switcherLabel', { name: active.name })}
           className={cn(
-            'mt-2 w-10 px-0.5 py-1.5 rounded-lg text-[10px] leading-[1.2] text-[#374151] dark:text-[#C4C4CC] hover:bg-[#F3F4F6] dark:hover:bg-white/10 transition-colors',
-            open && 'bg-[#F3F4F6] dark:bg-white/10',
+            'mt-1.5 p-2 rounded-lg text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-150 pressable',
+            open && 'bg-[var(--surface-hover)] text-[var(--ink-primary)]',
           )}
           data-testid="workspace-switcher-collapsed"
         >
-          {/* 折叠时也要能看到名称:小字换行显示 */}
-          <span className="block break-all max-h-[48px] overflow-hidden">{active.name}</span>
+          <Layers size={16} strokeWidth={1.75} />
+          <span className="sr-only">{active.name}</span>
         </button>
+        <div className="mt-2 w-8 border-t border-[var(--line-hairline)]" />
         {menu}
         <WorkspaceManagerDialog open={managerOpen} onClose={() => setManagerOpen(false)} />
       </div>
@@ -152,14 +141,14 @@ export function WorkspaceSwitcher({ collapsed, fallback }: { collapsed: boolean;
         aria-expanded={open}
         aria-label={t('workspace.switcherLabel', { name: active.name })}
         className={cn(
-          'w-full h-9 flex items-center gap-2 px-2 rounded-lg text-[14px] font-semibold text-[#111827] dark:text-white/90 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors',
-          open && 'bg-[#F3F4F6] dark:bg-white/[0.06]',
+          'w-full h-8 flex items-center gap-2 px-2 rounded-lg text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-150',
+          open && 'bg-[var(--surface-hover)]',
         )}
         data-testid="workspace-switcher"
       >
-        <Layers size={14} className="text-[#7C72F6] shrink-0" />
+        <Layers size={13.5} strokeWidth={1.75} className="text-[var(--ink-secondary)] shrink-0" />
         <span className="flex-1 text-left truncate">{active.name}</span>
-        <ChevronDown size={14} className={cn('text-[#9CA3AF] shrink-0 transition-transform', open && 'rotate-180')} />
+        <ChevronDown size={13} className={cn('text-[var(--ink-tertiary)] shrink-0 transition-transform duration-150', open && 'rotate-180')} />
       </button>
       {menu}
       <WorkspaceManagerDialog open={managerOpen} onClose={() => setManagerOpen(false)} />

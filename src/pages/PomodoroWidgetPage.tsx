@@ -12,9 +12,9 @@ interface PomodoroState {
 }
 
 const MODE_META: Record<string, { label: string; icon: typeof Clock; ring: string }> = {
-  focus:      { label: '专注中', icon: Clock,  ring: '#7C72F6' },
-  shortBreak: { label: '短休息', icon: Coffee, ring: '#10B981' },
-  longBreak:  { label: '长休息', icon: Coffee, ring: '#3B82F6' },
+  focus:      { label: '专注中', icon: Clock,  ring: '#E4E6EB' },
+  shortBreak: { label: '短休息', icon: Coffee, ring: '#5FA882' },
+  longBreak:  { label: '长休息', icon: Coffee, ring: '#7B9EC2' },
 };
 
 function sendControl(action: string) {
@@ -38,7 +38,7 @@ export function PomodoroWidgetPage() {
     setShowControls(false);
     allowHover.current = false;
     setTimeout(() => { allowHover.current = true; }, 600);
-    document.body.style.backgroundColor = next ? '#0f0f1a' : 'transparent';
+    document.body.style.backgroundColor = next ? '#0C0D0F' : 'transparent';
   };
 
   const handleMouseMove = () => {
@@ -216,9 +216,9 @@ export function PomodoroWidgetPage() {
 
   const ringSize = isFullscreen ? 400 : 110;
   const ringRadius = isFullscreen ? 190 : 49;
-  const ringStroke = isFullscreen ? 5 : 5;
-  const textSize = isFullscreen ? 'text-[100px]' : 'text-[28px]';
-  const subTextSize = isFullscreen ? 'text-base' : 'text-[9px]';
+  const ringStroke = isFullscreen ? 3.5 : 3;
+  const textSize = isFullscreen ? 'text-[96px]' : 'text-[26px]';
+  const subTextSize = isFullscreen ? 'text-sm' : 'text-[9px]';
   const circumference = 2 * Math.PI * ringRadius;
   const strokeDashoffset = circumference * (1 - progress);
 
@@ -262,45 +262,43 @@ export function PomodoroWidgetPage() {
   const timerRing = (
     <div className="relative" style={{ width: ringSize, height: ringSize }}>
       {isFullscreen && (
-        <div className="absolute inset-0 rounded-full blur-2xl opacity-15"
-          style={{ backgroundColor: meta.ring, transform: 'scale(1.3)' }} />
+        <div className="absolute inset-0 rounded-full blur-3xl opacity-[0.06]"
+          style={{ backgroundColor: meta.ring, transform: 'scale(1.25)' }} />
       )}
       <svg viewBox={`0 0 ${ringSize} ${ringSize}`} className="w-full h-full -rotate-90">
         <circle cx={ringSize / 2} cy={ringSize / 2} r={ringRadius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={ringStroke} />
         <circle cx={ringSize / 2} cy={ringSize / 2} r={ringRadius} fill="none" stroke={meta.ring} strokeWidth={ringStroke} strokeLinecap="round"
           strokeDasharray={circumference} strokeDashoffset={strokeDashoffset}
-          filter={isFullscreen ? 'drop-shadow(0 0 12px currentColor)' : undefined}
           style={{ transition: 'stroke-dashoffset 1s linear' }}
         />
       </svg>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`${textSize} font-bold tabular-nums text-white leading-none tracking-tighter`}>
+        <span className={`${textSize} font-semibold tabular-nums text-[#F2F2F0] leading-none tracking-[-0.04em]`}>
           {String(pomo.minutes).padStart(2, '0')}:{String(pomo.seconds).padStart(2, '0')}
         </span>
         {pomo.taskTitle && (
-          <span className={`${subTextSize} text-white/30 mt-0.5 truncate`} style={{ maxWidth: ringSize * 0.6 }}>{pomo.taskTitle}</span>
+          <span className={`${subTextSize} text-white/35 mt-1 truncate`} style={{ maxWidth: ringSize * 0.6 }}>{pomo.taskTitle}</span>
         )}
       </div>
 
       {/* Controls overlay */}
       <div className={`absolute inset-0 flex items-center justify-center rounded-full transition-opacity duration-200 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-        style={{ background: 'rgba(15,15,25,0.75)', gap: isFullscreen ? '1rem' : '0.375rem' }}>
+        style={{ background: 'rgba(12,13,15,0.82)', gap: isFullscreen ? '1rem' : '0.375rem' }}>
         <button onClick={() => sendControl('reset')}
-          className={`rounded-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/[0.12] transition-colors ${isFullscreen ? 'w-14 h-14' : 'w-7 h-7'}`}
+          className={`rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/[0.10] transition-colors ${isFullscreen ? 'w-14 h-14' : 'w-7 h-7'}`}
           title="重新开始本轮">
-          <RotateCcw size={isFullscreen ? 24 : 13} />
+          <RotateCcw size={isFullscreen ? 22 : 12} />
         </button>
         <button onClick={() => sendControl(pomo.isRunning ? 'pause' : 'resume')}
-          className={`rounded-full flex items-center justify-center text-white shadow-sm hover:opacity-90 transition-opacity ${isFullscreen ? 'w-20 h-20' : 'w-9 h-9'}`}
-          style={{ backgroundColor: meta.ring }}
+          className={`rounded-full flex items-center justify-center bg-[#F2F2F0] text-[#111214] shadow-sm hover:bg-white transition-colors ${isFullscreen ? 'w-20 h-20' : 'w-9 h-9'}`}
           title={pomo.isRunning ? '暂停' : '继续'}>
-          {pomo.isRunning ? <Pause size={isFullscreen ? 32 : 16} /> : <Play size={isFullscreen ? 32 : 16} className="ml-0.5" />}
+          {pomo.isRunning ? <Pause size={isFullscreen ? 30 : 15} /> : <Play size={isFullscreen ? 30 : 15} className="ml-0.5" />}
         </button>
         <button onClick={() => sendControl('skip')}
-          className={`rounded-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/[0.12] transition-colors ${isFullscreen ? 'w-14 h-14' : 'w-7 h-7'}`}
+          className={`rounded-full flex items-center justify-center text-white/55 hover:text-white hover:bg-white/[0.10] transition-colors ${isFullscreen ? 'w-14 h-14' : 'w-7 h-7'}`}
           title="跳过">
-          <SkipForward size={isFullscreen ? 24 : 13} />
+          <SkipForward size={isFullscreen ? 22 : 12} />
         </button>
       </div>
     </div>
@@ -308,7 +306,7 @@ export function PomodoroWidgetPage() {
 
   return isFullscreen ? (
     <div className="h-screen w-screen select-none flex flex-col items-center justify-center gap-8"
-      style={{ background: 'radial-gradient(ellipse at center, #1a1a2e 0%, #0f0f1a 100%)' }}>
+      style={{ background: 'radial-gradient(ellipse at center, #181A1F 0%, #0C0D0F 100%)' }}>
       {headerRow}
       <div onMouseMove={handleMouseMove}
         onMouseLeave={() => { setShowControls(false); if (hideTimer.current) clearTimeout(hideTimer.current); }}>
@@ -316,12 +314,12 @@ export function PomodoroWidgetPage() {
       </div>
       <div className="flex items-center gap-4">
         <button onClick={toggleFullscreen}
-          className="px-5 py-2.5 rounded-full text-white/25 hover:text-white/60 hover:bg-white/[0.06] transition-colors text-sm flex items-center gap-2">
-          <Minimize2 size={16} /> 退出全屏
+          className="px-5 py-2.5 rounded-full text-white/35 hover:text-white/75 hover:bg-white/[0.06] transition-colors text-sm flex items-center gap-2">
+          <Minimize2 size={15} /> 退出全屏
         </button>
         <button onClick={() => { toggleFullscreen(); sendControl('stop'); }}
-          className="px-5 py-2.5 rounded-full text-white/25 hover:text-red-400/70 hover:bg-red-400/[0.06] transition-colors text-sm flex items-center gap-2">
-          <X size={16} /> 关闭番茄钟
+          className="px-5 py-2.5 rounded-full text-white/35 hover:text-[#DC5F5F] hover:bg-[#DC5F5F]/[0.08] transition-colors text-sm flex items-center gap-2">
+          <X size={15} /> 关闭番茄钟
         </button>
       </div>
     </div>
@@ -329,7 +327,7 @@ export function PomodoroWidgetPage() {
     <div className="h-screen w-screen bg-transparent select-none" onMouseDown={handleDragStart}>
       <div className="h-full flex items-center justify-center">
         <div
-          className="bg-[#1e1e32]/90 backdrop-blur-xl border border-white/[0.08] rounded-2xl shadow-xl w-[170px]"
+          className="bg-[#141518]/92 backdrop-blur-xl border border-white/[0.08] rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] w-[170px]"
           onMouseMove={handleMouseMove}
           onMouseLeave={() => { setShowControls(false); if (hideTimer.current) clearTimeout(hideTimer.current); }}
         >

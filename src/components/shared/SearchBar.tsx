@@ -53,7 +53,6 @@ export function SearchBar() {
     setSelectedTaskId(task.id);
     setIsOpen(false);
     setQuery('');
-    // Navigate to the appropriate page
     if (task.tag_ids && task.tag_ids.length > 0) {
       navigate(`/tag/${task.tag_ids[0]}`);
     }
@@ -78,28 +77,28 @@ export function SearchBar() {
     <>
       <button
         onClick={() => setIsOpen(true)}
-        className="flex items-center gap-2 text-[13px] text-[#9CA3AF] hover:text-[#6B7280] h-8 px-3 rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] hover:bg-[#E5E7EB] transition-colors min-w-[180px] dark:bg-white/[0.06] dark:border-white/[0.07] dark:hover:bg-white/[0.1]"
+        className="flex items-center gap-2 text-[12px] text-[var(--ink-tertiary)] hover:text-[var(--ink-secondary)] h-7 px-2.5 rounded-md border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/60 hover:bg-[var(--surface-hover)] hover:border-[var(--line-subtle)] transition-colors duration-150 min-w-[176px]"
       >
-        <Search size={14} />
+        <Search size={13} strokeWidth={1.75} />
         <span className="flex-1 text-left">搜索任务...</span>
-        <kbd className="text-[10px] px-1 py-0.5 rounded bg-white dark:bg-white/10 border border-[#E5E7EB] dark:border-white/10 text-[#D1D5DB] flex-shrink-0">
+        <kbd className="text-[10px] px-1 py-px rounded bg-[var(--surface-elevated)] border border-[var(--line-hairline)] text-[var(--ink-tertiary)] font-mono flex-shrink-0">
           /
         </kbd>
       </button>
 
       {isOpen && (
         <Portal>
-          <div className={`fixed inset-0 z-[200] ${isGlass ? 'bg-black/50 backdrop-blur-sm' : 'bg-black/40'}`} onClick={() => setIsOpen(false)} aria-hidden="true" />
-          <div className={`fixed top-[20%] left-1/2 -translate-x-1/2 w-[480px] max-w-[90vw] rounded-2xl shadow-2xl z-[200] overflow-hidden ${isGlass ? 'glass-panel-strong' : 'bg-white dark:bg-[#1e1e32] border border-[#F3F4F6] dark:border-white/[0.07]'}`}>
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-[#F3F4F6] dark:border-white/[0.06]">
-              <Search size={16} className="text-[#9CA3AF]" />
+          <div className={`fixed inset-0 z-[200] ${isGlass ? 'bg-black/45 backdrop-blur-sm' : 'bg-[var(--scrim)]'}`} onClick={() => setIsOpen(false)} aria-hidden="true" />
+          <div className="fixed top-[18%] left-1/2 -translate-x-1/2 w-[500px] max-w-[90vw] rounded-xl popover-surface border z-[200] overflow-hidden">
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--line-hairline)]">
+              <Search size={15} strokeWidth={1.75} className="text-[var(--ink-tertiary)]" />
               <input
                 ref={inputRef}
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setSelectedIndex(0); }}
                 onKeyDown={handleKeyDown}
                 placeholder="搜索任务..."
-                className="flex-1 bg-transparent text-sm outline-none placeholder:text-[#9CA3AF]"
+                className="flex-1 bg-transparent text-[14px] text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-tertiary)]"
                 autoFocus
                 role="combobox"
                 aria-expanded={isOpen}
@@ -107,23 +106,23 @@ export function SearchBar() {
                 aria-controls="search-results-list"
               />
               {query && (
-                <button onClick={() => setQuery('')} className="p-1 rounded-md hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">
-                  <X size={14} className="text-[#9CA3AF]" />
+                <button onClick={() => setQuery('')} className="p-1 rounded-md hover:bg-[var(--surface-hover)] transition-colors">
+                  <X size={14} className="text-[var(--ink-tertiary)]" />
                 </button>
               )}
-              <kbd className="text-[10px] px-1.5 py-0.5 rounded-md bg-[#F3F4F6] dark:bg-white/[0.06] text-[#9CA3AF] font-mono">
+              <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-tertiary)] font-mono">
                 ESC
               </kbd>
             </div>
-            <div className="max-h-[380px] overflow-y-auto p-1">
+            <div className="max-h-[380px] overflow-y-auto scroll-popover pl-1.5 pr-0.5 py-1.5">
               {results.length === 0 && query.length >= 2 && (
-                <p className="text-sm text-[#9CA3AF] text-center py-10">
-                  未找到 "{query}" 相关任务
+                <p className="text-[13px] text-[var(--ink-tertiary)] text-center py-10">
+                  未找到 &ldquo;{query}&rdquo; 相关任务
                 </p>
               )}
               {results.length > 0 && (
-                <div role="listbox" id="search-results-list" className="px-3 py-2 section-label">
-                  任务 — {results.length}{totalCount > 8 ? ` / ${totalCount}` : ''} 条
+                <div role="listbox" id="search-results-list" className="px-2.5 py-1.5 section-label">
+                  任务 · {results.length}{totalCount > 8 ? ` / ${totalCount}` : ''} 条
                 </div>
               )}
               {results.map((task, i) => (
@@ -133,39 +132,39 @@ export function SearchBar() {
                   role="option"
                   aria-selected={i === selectedIndex}
                   className={cn(
-                    'w-full text-left px-3 py-2.5 flex items-center gap-3 text-sm rounded-lg transition-colors',
+                    'w-full text-left px-2.5 py-2 flex items-center gap-2.5 text-[13.5px] rounded-lg transition-colors duration-150',
                     i === selectedIndex
-                      ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6]'
-                      : 'hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]'
+                      ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
                   )}
                 >
                   <span
                     className={cn(
-                      'w-2.5 h-2.5 rounded-full flex-shrink-0',
-                      task.is_completed ? 'bg-[#D1D5DB]' : 'bg-[#7C72F6]'
+                      'w-1.5 h-1.5 rounded-full flex-shrink-0',
+                      task.is_completed ? 'bg-[var(--ink-muted)]' : 'bg-[var(--ink-primary)]',
                     )}
                   />
                   <span className={cn(
                     'flex-1 truncate',
-                    task.is_completed && 'line-through text-[#9CA3AF]'
+                    task.is_completed && 'line-through text-[var(--ink-tertiary)]',
                   )}>
                     {task.title}
                   </span>
                   {task.due_date && (
-                    <span className="text-[11px] text-[#9CA3AF] flex-shrink-0">{task.due_date}</span>
+                    <span className="text-[11px] tabular-nums text-[var(--ink-tertiary)] flex-shrink-0">{task.due_date}</span>
                   )}
                 </button>
               ))}
             </div>
             {query.length < 2 && (
               <div className="py-10 text-center">
-                <Search size={28} className="mx-auto mb-3 text-[#D1D5DB]" />
-                <p className="text-sm text-[#9CA3AF]">
+                <Search size={24} strokeWidth={1.4} className="mx-auto mb-2.5 text-[var(--ink-muted)]" />
+                <p className="text-[13px] text-[var(--ink-tertiary)]">
                   输入至少 2 个字符进行搜索
                 </p>
               </div>
             )}
-            <div className="flex items-center justify-end px-4 py-2.5 border-t border-[#F3F4F6] dark:border-white/[0.06]">
+            <div className="flex items-center justify-end px-4 py-2.5 border-t border-[var(--line-hairline)]">
               {totalCount > 8 ? (
                 <button
                   onClick={() => {
@@ -173,7 +172,7 @@ export function SearchBar() {
                     setIsOpen(false);
                     setQuery('');
                   }}
-                  className="text-[11px] text-[#7C72F6] hover:text-[#6D63E6] transition-colors"
+                  className="text-[11.5px] font-medium text-[var(--accent-ink)] hover:text-[var(--ink-primary)] transition-colors"
                 >
                   显示全部 {totalCount} 条结果 →
                 </button>
@@ -184,7 +183,7 @@ export function SearchBar() {
                     setIsOpen(false);
                     setQuery('');
                   }}
-                  className="text-[11px] text-[#7C72F6] hover:text-[#6D63E6] transition-colors"
+                  className="text-[11.5px] font-medium text-[var(--accent-ink)] hover:text-[var(--ink-primary)] transition-colors"
                 >
                   更多筛选条件 →
                 </button>

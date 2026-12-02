@@ -22,22 +22,22 @@ function StepperControl({
         type="button"
         aria-label={decrementLabel}
         onClick={onDecrement}
-        className="w-7 h-7 rounded-full flex items-center justify-center text-[#6B7280] hover:text-[#111827] dark:hover:text-white/80 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors text-sm"
+        className="w-7 h-7 rounded-md border border-[var(--line-hairline)] flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors text-sm"
       >
         −
       </button>
-      <span className="w-8 text-center text-[13px] font-semibold tabular-nums text-[#111827] dark:text-white/90">
+      <span className="w-8 text-center text-[13px] font-semibold tabular-nums text-[var(--ink-primary)]">
         {value}
       </span>
       <button
         type="button"
         aria-label={incrementLabel}
         onClick={onIncrement}
-        className="w-7 h-7 rounded-full flex items-center justify-center text-[#6B7280] hover:text-[#111827] dark:hover:text-white/80 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors text-sm"
+        className="w-7 h-7 rounded-md border border-[var(--line-hairline)] flex items-center justify-center text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors text-sm"
       >
         +
       </button>
-      <span className="text-[11px] text-[#9CA3AF] ml-0.5 w-7">{unit}</span>
+      <span className="text-[11px] text-[var(--ink-muted)] ml-0.5 w-7">{unit}</span>
     </div>
   );
 }

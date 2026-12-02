@@ -8,7 +8,7 @@ interface VirtualTaskListProps {
   estimateSize?: number;
 }
 
-export function VirtualTaskList({ tasks, estimateSize = 66 }: VirtualTaskListProps) {
+export function VirtualTaskList({ tasks, estimateSize = 68 }: VirtualTaskListProps) {
   const parentRef = useRef<HTMLDivElement>(null);
 
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -21,7 +21,7 @@ export function VirtualTaskList({ tasks, estimateSize = 66 }: VirtualTaskListPro
   });
 
   return (
-    <div ref={parentRef} className="h-full overflow-y-auto">
+    <div ref={parentRef} className="h-full overflow-y-auto scroll-page">
       <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
         {virtualizer.getVirtualItems().map((virtualItem) => {
           const task = tasks[virtualItem.index];
@@ -38,7 +38,7 @@ export function VirtualTaskList({ tasks, estimateSize = 66 }: VirtualTaskListPro
                 transform: `translateY(${virtualItem.start}px)`,
               }}
             >
-              <div className="pb-[6px]"><TaskCard task={task} /></div>
+              <div className="pb-1.5"><TaskCard task={task} /></div>
             </div>
           );
         })}

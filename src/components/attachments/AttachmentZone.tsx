@@ -182,49 +182,49 @@ export function AttachmentZone({ taskId }: AttachmentZoneProps) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h4 className="text-xs font-medium text-[#6B7280] uppercase tracking-wider">
+        <h4 className="section-label">
           Attachments ({allAttachments.length})
         </h4>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => setShowLinkInput(!showLinkInput)}
-            className="text-xs flex items-center gap-1 text-[#7C72F6] hover:text-[#7C72F6] transition-colors"
+            className="text-xs flex items-center gap-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors"
             aria-label="Add link"
           >
-            <Link size={14} />
+            <Link size={13} />
             Link
           </button>
           <button
             onClick={handleAddFile}
             disabled={uploadMutation.isPending}
-            className="text-xs flex items-center gap-1 text-[#7C72F6] hover:text-[#7C72F6] transition-colors"
+            className="text-xs flex items-center gap-1 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors"
             aria-label="Add file attachment"
           >
-            <Paperclip size={14} />
+            <Paperclip size={13} />
             {uploadMutation.isPending ? 'Uploading...' : 'File'}
           </button>
         </div>
       </div>
 
       {showLinkInput && (
-        <div className="flex flex-col gap-2 p-3 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03]">
+        <div className="flex flex-col gap-2 p-3 rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50">
           <input
             autoFocus
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleAddLink(); if (e.key === 'Escape') setShowLinkInput(false); }}
             placeholder="https://..."
-            className="text-xs px-2 py-1.5 rounded border border-[#E5E7EB] dark:border-white/[0.07] bg-white dark:bg-white/[0.06] outline-none focus:ring-1 focus:ring-[#7C72F6]"
+            className="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] transition-colors"
           />
           <input
             value={linkTitle}
             onChange={(e) => setLinkTitle(e.target.value)}
             placeholder="Title (optional)"
-            className="text-xs px-2 py-1.5 rounded border border-[#E5E7EB] dark:border-white/[0.07] bg-white dark:bg-white/[0.06] outline-none focus:ring-1 focus:ring-[#7C72F6]"
+            className="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] transition-colors"
           />
           <div className="flex gap-2">
-            <button onClick={handleAddLink} className="text-xs px-3 py-1 rounded bg-[#7C72F6] text-white">Add</button>
-            <button onClick={() => setShowLinkInput(false)} className="text-xs px-3 py-1 rounded text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]">Cancel</button>
+            <button onClick={handleAddLink} className="text-xs px-3 py-1 rounded-md bg-[var(--action-primary)] text-[var(--action-primary-ink)] font-medium pressable">Add</button>
+            <button onClick={() => setShowLinkInput(false)} className="text-xs px-3 py-1 rounded-md text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]">Cancel</button>
           </div>
         </div>
       )}
@@ -234,13 +234,13 @@ export function AttachmentZone({ taskId }: AttachmentZoneProps) {
         onDragLeave={() => setIsDragOver(false)}
         onDrop={handleDragDrop}
         className={cn(
-          'border-2 border-dashed rounded-lg p-4 text-center transition-colors',
+          'border border-dashed rounded-xl p-4 text-center transition-colors',
           isDragOver
-            ? 'border-[#7C72F6] bg-[#F3F4F6] dark:bg-white/[0.06]'
-            : 'border-[#6B7280] hover:border-[#6B7280]',
+            ? 'border-[var(--ink-primary)] bg-[var(--surface-selected)]'
+            : 'border-[var(--line-subtle)] hover:border-[var(--line-strong)]',
         )}
       >
-        <p className="text-xs text-[#6B7280]">
+        <p className="text-xs text-[var(--ink-tertiary)]">
           Drop files here, or click "File" / "Link".
         </p>
       </div>

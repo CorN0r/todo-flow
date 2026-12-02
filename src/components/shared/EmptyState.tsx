@@ -8,13 +8,13 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description }: EmptyStateProps) {
   return (
-    <div className="text-center py-12">
-      <div className="mx-auto mb-3 text-[#9CA3AF] flex items-center justify-center opacity-40">
+    <div className="text-center py-16">
+      <div className="mx-auto mb-3.5 text-[var(--ink-muted)] flex items-center justify-center opacity-50">
         {icon}
       </div>
-      <p className="text-[14px] text-[#6B7280] mb-1 font-medium">{title}</p>
+      <p className="text-[14px] text-[var(--ink-secondary)] mb-1 font-medium tracking-[-0.01em]">{title}</p>
       {description && (
-        <p className="text-[13px] text-[#9CA3AF]">{description}</p>
+        <p className="text-[12.5px] text-[var(--ink-tertiary)]">{description}</p>
       )}
     </div>
   );

@@ -132,14 +132,14 @@ export function DesktopWidgetSettingsPanel() {
               <div className="px-4 py-3.5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-[13px] font-medium text-[#111827] dark:text-white/90">悬浮球大小</div>
-                    <p className="text-[11.5px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                    <div className="text-[13px] font-medium text-[var(--ink-primary)]">悬浮球大小</div>
+                    <p className="text-[11.5px] text-[var(--ink-tertiary)] mt-0.5">
                       低分辨率或小尺寸屏幕可调小至 28–40px，调节后即时生效
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span
-                      className="text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-md bg-[#F3F4F6] dark:bg-white/[0.06] text-[#111827] dark:text-white/90"
+                      className="text-[12px] font-semibold tabular-nums px-2 py-0.5 rounded-md bg-[var(--surface-recessed)] text-[var(--ink-primary)]"
                       data-testid="bubble-size-value"
                     >
                       {bubbleSize} px
@@ -148,7 +148,7 @@ export function DesktopWidgetSettingsPanel() {
                       <button
                         type="button"
                         onClick={() => saveBubbleSize(DEFAULT_BUBBLE_SIZE)}
-                        className="inline-flex items-center gap-1 text-[11px] text-[#6B7280] hover:text-[#7C72F6] transition-colors"
+                        className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors"
                         title="恢复默认大小"
                       >
                         <RotateCcw size={11} />
@@ -161,12 +161,12 @@ export function DesktopWidgetSettingsPanel() {
                 <div className="flex items-center gap-4">
                   {/* Live preview */}
                   <div
-                    className="w-[76px] h-[76px] rounded-xl border border-dashed border-[#E5E7EB] dark:border-white/[0.10] bg-[#F9FAFB] dark:bg-white/[0.02] flex items-center justify-center shrink-0"
+                    className="w-[76px] h-[76px] rounded-xl border border-dashed border-[var(--line-subtle)] bg-[var(--surface-recessed)]/50 flex items-center justify-center shrink-0"
                     aria-label="悬浮球实时预览"
                   >
                     <div
                       data-testid="bubble-size-preview"
-                      className="rounded-full flex items-center justify-center shadow-sm transition-all duration-150 select-none"
+                      className="rounded-full flex items-center justify-center shadow-sm transition-[width,height] duration-150 select-none"
                       style={{
                         width: bubbleSize,
                         height: bubbleSize,
@@ -200,8 +200,8 @@ export function DesktopWidgetSettingsPanel() {
                             className={cn(
                               'px-2 py-1.5 rounded-lg text-center border transition-colors',
                               active
-                                ? 'border-[#7C72F6] bg-[#7C72F6]/[0.10] text-[#7C72F6] font-medium'
-                                : 'border-[#F3F4F6] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#6B7280] hover:text-[#111827] dark:hover:text-white/90',
+                                ? 'border-[var(--ink-primary)] bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
+                                : 'border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50 text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
                             )}
                           >
                             <div className="text-[12px] leading-tight">{preset.label}</div>
@@ -212,7 +212,7 @@ export function DesktopWidgetSettingsPanel() {
                     </div>
 
                     <div className="flex items-center gap-2.5">
-                      <span className="text-[11px] text-[#9CA3AF] tabular-nums shrink-0">{MIN_BUBBLE_SIZE}px</span>
+                      <span className="text-[11px] text-[var(--ink-muted)] tabular-nums shrink-0">{MIN_BUBBLE_SIZE}px</span>
                       <input
                         type="range"
                         aria-label="悬浮球大小"
@@ -221,9 +221,9 @@ export function DesktopWidgetSettingsPanel() {
                         step={BUBBLE_SIZE_STEP}
                         value={bubbleSize}
                         onChange={(e) => saveBubbleSize(Number(e.target.value))}
-                        className="flex-1 accent-[#7C72F6] cursor-pointer h-1.5"
+                        className="flex-1 accent-[var(--action-primary)] cursor-pointer h-1.5"
                       />
-                      <span className="text-[11px] text-[#9CA3AF] tabular-nums shrink-0">{MAX_BUBBLE_SIZE}px</span>
+                      <span className="text-[11px] text-[var(--ink-muted)] tabular-nums shrink-0">{MAX_BUBBLE_SIZE}px</span>
                     </div>
                   </div>
                 </div>
@@ -231,7 +231,7 @@ export function DesktopWidgetSettingsPanel() {
 
               {/* 气泡颜色 */}
               <div className="px-4 py-3.5">
-                <span className="text-[13px] text-[#111827] dark:text-white/90 font-medium mb-3 block">气泡颜色</span>
+                <span className="text-[13px] text-[var(--ink-primary)] font-medium mb-3 block">气泡颜色</span>
 
                 <div className="flex items-start justify-between gap-2 mb-2">
                   {BUBBLE_COLOR_PRESETS.map((p) => {
@@ -245,14 +245,14 @@ export function DesktopWidgetSettingsPanel() {
                       >
                         <div
                           className={cn(
-                            'w-8 h-8 rounded-full transition-all',
-                            isSelected && 'ring-2 ring-[#7C72F6] ring-offset-2 ring-offset-white dark:ring-offset-[#1e1e32]',
+                            'w-8 h-8 rounded-full transition-shadow',
+                            isSelected && 'ring-2 ring-[var(--ink-primary)] ring-offset-2 ring-offset-[var(--surface-elevated)]',
                           )}
                           style={{
                             background: `linear-gradient(135deg, ${p.colors.from}, ${p.colors.via}, ${p.colors.to})`,
                           }}
                         />
-                        <span className="text-[11px] text-[#6B7280] group-hover:text-[#111827] dark:group-hover:text-white/80 transition-colors">
+                        <span className="text-[11px] text-[var(--ink-tertiary)] group-hover:text-[var(--ink-primary)] transition-colors">
                           {p.label}
                         </span>
                       </button>
@@ -263,14 +263,14 @@ export function DesktopWidgetSettingsPanel() {
                 <button
                   type="button"
                   onClick={() => setShowCustom(!showCustom)}
-                  className="flex items-center gap-1 text-[11.5px] text-[#6B7280] hover:text-[#111827] dark:hover:text-white/80 transition-colors mt-1.5"
+                  className="flex items-center gap-1 text-[11.5px] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors mt-1.5"
                 >
                   {showCustom ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                   自定义渐变色
                 </button>
 
                 {showCustom && (
-                  <div className="mt-2.5 pt-2.5 border-t border-[#F3F4F6] dark:border-white/[0.06]">
+                  <div className="mt-2.5 pt-2.5 border-t border-[var(--line-hairline)]">
                     <div
                       className="w-full h-5 rounded-full mb-2.5"
                       style={{
@@ -280,7 +280,7 @@ export function DesktopWidgetSettingsPanel() {
                     <div className="flex items-center gap-4">
                       {(['from', 'via', 'to'] as const).map((key) => (
                         <div key={key} className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-[#6B7280]">
+                          <span className="text-[11px] text-[var(--ink-tertiary)]">
                             {key === 'from' ? '起' : key === 'via' ? '中' : '终'}
                           </span>
                           <label
@@ -311,14 +311,14 @@ export function DesktopWidgetSettingsPanel() {
           title="桌面便签"
           description="将重点任务固定到桌面，可随时查看进度与倒计时"
           trailing={
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--surface-recessed)] text-[var(--ink-secondary)] tabular-nums">
               {taskNotes.length}/{MAX_TASK_NOTES}
             </span>
           }
         />
 
         {taskNotes.length >= MAX_TASK_NOTES && (
-          <div className="mb-2.5 px-3 py-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 text-[12px] text-amber-600 dark:text-amber-400">
+          <div className="mb-2.5 px-3 py-2 rounded-lg bg-[var(--signal-warning-soft)] text-[12px] text-[var(--signal-warning)]">
             便签数量已达上限
           </div>
         )}
@@ -328,7 +328,7 @@ export function DesktopWidgetSettingsPanel() {
             title="新建便签默认皮肤"
             description="仅对后续新建的桌面便签生效，已有便签可在右键菜单单独切换"
             control={
-              <div className="flex items-center gap-1 p-0.5 rounded-[8px] bg-[#F3F4F6] dark:bg-white/[0.06]">
+              <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--surface-recessed)]">
                 {(Object.keys(NOTE_STYLE_LABELS) as NoteStyle[]).map((s) => (
                   <button
                     key={s}
@@ -338,10 +338,10 @@ export function DesktopWidgetSettingsPanel() {
                       getRepositories().settings.set('note_default_style', s);
                     }}
                     className={cn(
-                      'px-2.5 py-1 rounded-[6px] text-[12px] transition-colors',
+                      'px-2.5 py-1 rounded-md text-[12px] transition-colors',
                       noteDefaultStyle === s
-                        ? 'bg-white dark:bg-[#2a2a44] text-[#7C72F6] shadow-sm font-medium'
-                        : 'text-[#6B7280] dark:text-white/60 hover:text-[#111827] dark:hover:text-white/90',
+                        ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-xs font-medium'
+                        : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)]',
                     )}
                   >
                     {NOTE_STYLE_LABELS[s]}
@@ -353,7 +353,7 @@ export function DesktopWidgetSettingsPanel() {
 
           {taskNotes.length === 0 ? (
             <div className="px-4 py-4">
-              <p className="text-[12px] text-[#9CA3AF]">
+              <p className="text-[12px] text-[var(--ink-muted)]">
                 还没有固定的便签。在任务右键菜单里选择『固定到桌面』即可创建。
               </p>
             </div>
@@ -366,24 +366,24 @@ export function DesktopWidgetSettingsPanel() {
               return (
                 <div key={note.task_id} className="flex items-center gap-3 px-4 py-3">
                   <div className="flex-1 min-w-0">
-                    <div className="text-[13px] text-[#111827] dark:text-white/90 font-medium truncate">
+                    <div className="text-[13px] text-[var(--ink-primary)] font-medium truncate">
                       {taskTitleById.get(note.task_id) ?? '（任务已删除）'}
                     </div>
-                    <div className="text-[11px] text-[#9CA3AF] mt-0.5">
+                    <div className="text-[11px] text-[var(--ink-muted)] mt-0.5">
                       {NOTE_STYLE_LABELS[note.style]}{status && ` · ${status}`}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleLocateNote(note.task_id)}
-                    className="flex-shrink-0 text-[12px] px-2.5 py-1 rounded-[6px] text-[#7C72F6] hover:bg-[#7C72F6]/10 transition-colors"
+                    className="flex-shrink-0 text-[12px] px-2.5 py-1 rounded-md text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors"
                   >
                     定位
                   </button>
                   <button
                     type="button"
                     onClick={() => toggleTaskNote(note.task_id, true)}
-                    className="flex-shrink-0 text-[12px] px-2.5 py-1 rounded-[6px] text-[#EF4444] hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors"
+                    className="flex-shrink-0 text-[12px] px-2.5 py-1 rounded-md text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors"
                   >
                     取消固定
                   </button>

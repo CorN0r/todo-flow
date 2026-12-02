@@ -88,18 +88,18 @@ export function KeyCapture({ currentKeys, onSave, conflict, error }: KeyCaptureP
       ref={ref}
       type="button"
       onClick={handleClick}
-      className={`inline-flex items-center gap-1 min-w-[60px] px-2.5 py-1 rounded-md text-xs font-mono border transition-colors ${
+      className={`inline-flex items-center gap-1 min-w-[60px] px-2.5 py-1 rounded-md text-[11.5px] font-mono border transition-colors ${
         capturing
-          ? 'bg-[#7C72F6]/10 border-[#7C72F6] text-[#7C72F6] animate-pulse cursor-default'
+          ? 'bg-[var(--surface-selected)] border-[var(--ink-primary)] text-[var(--ink-primary)] animate-pulse cursor-default'
           : error || conflict
-            ? 'bg-red-50 dark:bg-red-900/10 border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:border-red-400 cursor-pointer'
-            : 'bg-[#F9FAFB] dark:bg-white/[0.04] border-[#E5E7EB] dark:border-white/[0.08] text-[#111827] dark:text-white/80 hover:border-[#7C72F6]/50 cursor-pointer'
+            ? 'bg-[var(--signal-danger-soft)] border-[var(--signal-danger)]/50 text-[var(--signal-danger)] cursor-pointer'
+            : 'bg-[var(--surface-recessed)] border-[var(--line-hairline)] text-[var(--ink-primary)] hover:border-[var(--line-strong)] cursor-pointer'
       }`}
     >
       {capturing ? (
-        <span>{captureBuffer ? getShortcutDisplay(captureBuffer) : <span className="text-[#9CA3AF]">按下新快捷键...</span>}</span>
+        <span>{captureBuffer ? getShortcutDisplay(captureBuffer) : <span className="text-[var(--ink-tertiary)]">按下新快捷键...</span>}</span>
       ) : (
-        <span>{currentKeys ? getShortcutDisplay(display) : <span className="text-[#9CA3AF] italic">未设置</span>}</span>
+        <span>{currentKeys ? getShortcutDisplay(display) : <span className="text-[var(--ink-muted)] italic">未设置</span>}</span>
       )}
     </button>
   );

@@ -10,7 +10,7 @@ import { WorkspaceManagerDialog } from '../workspace/WorkspaceManagerDialog';
 import { SettingsCard, SettingsRow, SettingsSectionHeader, SettingsToggle } from './SettingsPrimitives';
 
 const ACTION_BTN =
-  'text-[12px] px-3 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-white/[0.10] bg-[#F9FAFB] dark:bg-white/[0.04] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.08] text-[#111827] dark:text-white/90 font-medium transition-colors disabled:opacity-50';
+  'text-[12px] px-3 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)]/50 hover:bg-[var(--surface-hover)] text-[var(--ink-primary)] font-medium transition-colors disabled:opacity-45 pressable';
 
 export function DataSettingsPanel() {
   const { t } = useTranslation();
@@ -203,8 +203,8 @@ export function DataSettingsPanel() {
           />
           <div className="px-4 py-3.5 space-y-2.5">
             <div>
-              <div className="text-[13px] font-medium text-[#111827] dark:text-white/90">清理事实历史</div>
-              <p className="text-[11.5px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+              <div className="text-[13px] font-medium text-[var(--ink-primary)]">清理事实历史</div>
+              <p className="text-[11.5px] text-[var(--ink-tertiary)] mt-0.5 leading-relaxed">
                 删除某段日期的状态事件；清理后该段在回顾中标为资料缺口，不会误报为没有活动。手写记录不受影响。
               </p>
             </div>
@@ -215,22 +215,22 @@ export function DataSettingsPanel() {
                 value={cleanupStart}
                 max={todayISO()}
                 onChange={(e) => setCleanupStart(e.target.value)}
-                className="text-[12px] px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-white/[0.10] bg-transparent text-[#111827] dark:text-white/90 outline-none focus:border-[#7C72F6]"
+                className="text-[12px] px-2.5 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)]/50 text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] tabular-nums transition-colors"
               />
-              <span className="text-[12px] text-[#9CA3AF]">至</span>
+              <span className="text-[12px] text-[var(--ink-muted)]">至</span>
               <input
                 type="date"
                 aria-label="清理结束日期"
                 value={cleanupEnd}
                 max={todayISO()}
                 onChange={(e) => setCleanupEnd(e.target.value)}
-                className="text-[12px] px-2.5 py-1.5 rounded-lg border border-[#E5E7EB] dark:border-white/[0.10] bg-transparent text-[#111827] dark:text-white/90 outline-none focus:border-[#7C72F6]"
+                className="text-[12px] px-2.5 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)]/50 text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] tabular-nums transition-colors"
               />
               <button
                 type="button"
                 onClick={handleCleanupEvents}
                 disabled={clearingEvents || !cleanupStart || !cleanupEnd}
-                className="text-[12px] px-3 py-1.5 rounded-lg text-[#EF4444] border border-[#EF4444]/40 hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 disabled:opacity-40 font-medium transition-colors"
+                className="text-[12px] px-3 py-1.5 rounded-lg text-[var(--signal-danger)] border border-[var(--signal-danger)]/35 hover:bg-[var(--signal-danger-soft)] disabled:opacity-40 font-medium transition-colors"
               >
                 {clearingEvents ? '清理中...' : '清理该区间'}
               </button>

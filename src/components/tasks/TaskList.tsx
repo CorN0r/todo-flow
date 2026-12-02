@@ -54,7 +54,6 @@ function SortableTaskRow({ task }: { task: Task }) {
 
 export function TaskList({ tasks, reorderScope = tasks }: { tasks: Task[]; reorderScope?: Task[]; treeMode?: boolean }) {
   const reorderTasks = useReorderTasks();
-
   const topLevelTasks = tasks;
 
   const sensors = useSensors(
@@ -83,7 +82,7 @@ export function TaskList({ tasks, reorderScope = tasks }: { tasks: Task[]; reord
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={topLevelTasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-        <div className="flex flex-col" style={{ gap: '6px' }}>
+        <div className="flex flex-col gap-1.5">
           {topLevelTasks.map((task) => (
             <SortableTaskRow key={task.id} task={task} />
           ))}

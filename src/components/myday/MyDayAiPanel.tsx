@@ -17,25 +17,25 @@ import { MyDayActionCard } from './MyDayActionCard';
 import { queryKeys, invalidateMyDayPlan, invalidateTasks } from '../../lib/queryKeys';
 import { cn } from '../../lib/cn';
 
-// 文字只分两档,次要的一档在各主题下对比度也不低于 4.5:1;不再有更暗的灰
-const TEXT_MAIN = 'text-[#111827] dark:text-white/90';
-const TEXT_SECONDARY = 'text-[#374151] dark:text-white/80';
-// 选中态用中性浅底 + 主文字色:强调色文字在浅色和玻璃主题下对比度不足
-const CHIP_SELECTED = 'bg-[#E5E7EB] dark:bg-white/10 text-[#111827] dark:text-white/90 font-medium';
-const CHIP_OUTLINE = 'border border-[#E5E7EB] dark:border-white/10 text-[#374151] dark:text-white/80 hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08]';
-const CHIP_QUIET = 'text-[#374151] dark:text-white/80 hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08]';
-const CHIP_ACTIVE_WARNING = 'border border-transparent bg-amber-500/20 text-[#111827] dark:text-white/90 font-medium';
-const CHIP_ACTIVE_DANGER = 'border border-transparent bg-[#EF4444]/15 text-[#111827] dark:text-white/90 font-medium';
-const CHIP = 'shrink-0 text-[11px] px-2 py-0.5 rounded-full transition-colors';
+// 文字只分两档,次要的一档在各主题下对比度也不低于 4.5:1
+const TEXT_MAIN = 'text-[var(--ink-primary)]';
+const TEXT_SECONDARY = 'text-[var(--ink-secondary)]';
+// 选中态用中性浅底 + 主文字色
+const CHIP_SELECTED = 'bg-[var(--surface-active)] text-[var(--ink-primary)] font-medium';
+const CHIP_OUTLINE = 'border border-[var(--line-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]';
+const CHIP_QUIET = 'text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]';
+const CHIP_ACTIVE_WARNING = 'border border-transparent bg-[var(--signal-warning-soft)] text-[var(--signal-warning)] font-medium';
+const CHIP_ACTIVE_DANGER = 'border border-transparent bg-[var(--signal-danger-soft)] text-[var(--signal-danger)] font-medium';
+const CHIP = 'shrink-0 text-[11px] px-2 py-0.5 rounded-md transition-colors';
 // 带图标的胶囊需要弹性排版,纯文字的保持行内块才能截断长标题
 const CHIP_ICON = 'inline-flex items-center gap-0.5';
 // 行内操作平时不占宽度:鼠标悬停或键盘聚焦到这一行时才从标记右侧展开;被标记的行常驻
 const ROW_ACTIONS_HIDDEN =
   'w-0 opacity-0 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100 group-focus-within:w-auto group-focus-within:overflow-visible group-focus-within:opacity-100';
 const ROW_ACTIONS_SHOWN = 'w-auto opacity-100';
-const GHOST_BUTTON = 'inline-flex items-center gap-1 text-[12px] px-2.5 py-1 rounded-lg border border-[#E5E7EB] dark:border-white/10 text-[#374151] dark:text-white/80 hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed';
-const PRIMARY_BUTTON = 'inline-flex items-center gap-1 text-[12px] px-3.5 py-1.5 rounded-lg bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-40 disabled:cursor-not-allowed font-medium';
-const DISCLOSURE = 'inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-md transition-colors text-[#374151] dark:text-white/80 hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08]';
+const GHOST_BUTTON = 'inline-flex items-center gap-1 text-[12px] px-2.5 py-1 rounded-lg border border-[var(--line-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors';
+const PRIMARY_BUTTON = 'inline-flex items-center gap-1 text-[12px] px-3.5 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed font-medium transition-colors pressable';
+const DISCLOSURE = 'inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-md transition-colors text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]';
 // 候选默认露出的行数,其余收在「展开其余 N 项」后面(与规则推荐一致)
 const CANDIDATE_COLLAPSED_COUNT = 6;
 
@@ -217,11 +217,11 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
   if (defaultModel !== undefined && defaultModel === null) {
     return (
       <div
-        className="rounded-xl border border-dashed border-[#E5E7EB] dark:border-white/[0.08] px-3 py-3 flex flex-wrap items-center gap-x-3 gap-y-1.5"
+        className="rounded-xl border border-dashed border-[var(--line-subtle)] px-3.5 py-3 flex flex-wrap items-center gap-x-3 gap-y-1.5"
         data-testid="my-day-ai-no-model"
       >
         <div className={cn('flex items-center gap-1.5 text-[12px] flex-1 min-w-[240px]', TEXT_SECONDARY)}>
-          <Sparkles size={12} className="text-[#7C72F6] shrink-0" />
+          <Sparkles size={12} className="text-[var(--accent-ink)] shrink-0" />
           还没有配置默认模型;规则推荐不受影响,随时可用。
         </div>
         <button onClick={() => navigate('/settings')} className={PRIMARY_BUTTON}>
@@ -231,8 +231,6 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
     );
   }
 
-  // 还留着有效的建议就按「有结果」来排:生成完成、生成中都算;重新生成失败或取消后,上一次的建议也仍然可以采纳
-  // (后端只在重新准备、生成成功、采纳成功时才作废它)
   const draftCount = session?.drafts.length ?? 0;
   const hasResult = draftCount > 0;
   const setupVisible = !hasResult || setupOpen;
@@ -240,14 +238,13 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
   const visibleCandidates = listExpanded ? candidates : candidates.slice(0, CANDIDATE_COLLAPSED_COUNT);
   const mandatoryCount = candidates.filter((c) => session?.mandatory.includes(c.task_id)).length;
   const excludedCount = candidates.filter((c) => session?.excluded.includes(c.task_id)).length;
-  // 选了标签却没有候选:标签行直接展开,方便恢复全部(规格要求)
   const scopeEmpty = selectedTagIds.length > 0 && !preparing && !!preview && candidates.length === 0;
   const scopeChipsVisible = scopeOpen || scopeEmpty;
   const targetCount = session?.targetCount ?? 3;
   const progress = (
     <div className="flex flex-wrap items-center gap-2" data-testid="my-day-progress">
-      <span className={cn('inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap', TEXT_SECONDARY)}>
-        <Loader2 size={13} className="animate-spin text-[#7C72F6]" />
+      <span className={cn('inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap tabular-nums', TEXT_SECONDARY)}>
+        <Loader2 size={13} className="animate-spin text-[var(--accent-ink)]" />
         生成中 · 已等待 {elapsed} 秒 · 已生成 {generatedChars} 字
       </span>
       <button type="button" onClick={cancel} className={cn('inline-flex items-center gap-0.5 text-[11px] px-2 py-1 rounded-lg', CHIP_QUIET)}>
@@ -258,13 +255,13 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
 
   return (
     <div
-      className="rounded-xl border border-[#E5E7EB] dark:border-white/[0.08] bg-[#FAFAFF] dark:bg-white/[0.03] p-3 space-y-2.5"
+      className="rounded-xl border border-[var(--line-subtle)] bg-[var(--surface-recessed)]/50 p-3.5 space-y-2.5"
       data-testid="my-day-ai-panel"
     >
       {/* 头部:标题 + 两个按需展开的调整项 */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <div className={cn('flex items-center gap-1.5 text-[13px] font-semibold', TEXT_MAIN)}>
-          <Sparkles size={13} className="text-[#7C72F6] shrink-0" />
+        <div className={cn('flex items-center gap-1.5 text-[13px] font-semibold tracking-[-0.01em]', TEXT_MAIN)}>
+          <Sparkles size={13} className="text-[var(--accent-ink)] shrink-0" />
           AI 今日行动建议
         </div>
         <div className="ml-auto flex items-center gap-0.5">
@@ -350,7 +347,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
       {countOpen && (
         <div className="flex items-center gap-2 text-[11px]" data-testid="my-day-count-control">
           <span className={TEXT_SECONDARY}>每次推荐</span>
-          <div role="group" aria-label="推荐项数" className="flex rounded-md border border-[#E5E7EB] dark:border-white/10 overflow-hidden">
+          <div role="group" aria-label="推荐项数" className="flex rounded-md border border-[var(--line-subtle)] overflow-hidden">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
                 key={n}
@@ -358,7 +355,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
                 onClick={() => useMyDayPlanStore.getState().setTargetCount(today, n)}
                 disabled={generating}
                 aria-pressed={targetCount === n}
-                className={cn('w-7 h-6 text-[12px] transition-colors disabled:opacity-40', targetCount === n ? CHIP_SELECTED : CHIP_QUIET)}
+                className={cn('w-7 h-6 text-[12px] tabular-nums transition-colors disabled:opacity-40', targetCount === n ? CHIP_SELECTED : CHIP_QUIET)}
               >
                 {n}
               </button>
@@ -371,12 +368,12 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
       {/* 候选:清单、数量、遗漏与截断说明在生成前必须可见;有结果时收起,点「候选清单」才展开 */}
       {setupVisible && (preparing && !preview ? (
         <div className={cn('flex items-center gap-1.5 text-[12px] py-1', TEXT_SECONDARY)}>
-          <Loader2 size={12} className="animate-spin text-[#7C72F6]" />正在准备候选…
+          <Loader2 size={12} className="animate-spin text-[var(--accent-ink)]" />正在准备候选…
         </div>
       ) : !preview ? (
         failed && session?.error ? (
-          <div className="flex items-start gap-1.5 rounded-lg bg-[#FEF2F2] dark:bg-red-950/20 px-3 py-2 text-[12px]">
-            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[#EF4444]" />
+          <div className="flex items-start gap-1.5 rounded-lg bg-[var(--signal-danger-soft)] px-3 py-2 text-[12px]">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[var(--signal-danger)]" />
             <span className={TEXT_MAIN}>{session.error}</span>
           </div>
         ) : null
@@ -447,7 +444,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
               <div
                 key={c.task_id}
                 data-testid="my-day-candidate"
-                className="group rounded-lg px-2 py-1 transition-colors hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]"
+                className="group rounded-lg px-2 py-1 transition-colors hover:bg-[var(--surface-hover)]"
                 onMouseEnter={() => setHoveredRow(c.task_id)}
                 onMouseLeave={() => setHoveredRow(null)}
               >
@@ -597,9 +594,8 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
             maxLength={300}
             readOnly={generating}
             className={cn(
-              'flex-1 min-w-[200px] field-sizing-content max-h-24 rounded-lg border border-[#E5E7EB] dark:border-white/10 bg-white dark:bg-white/[0.04] px-2.5 py-1.5 text-[12px] resize-none focus:outline-none focus:border-[#7C72F6]',
-              // 框架默认的占位色只有文字色的一半,偏暗;这里明确用次要文字色
-              'placeholder:text-[#374151] dark:placeholder:text-white/80',
+              'flex-1 min-w-[200px] field-sizing-content max-h-24 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] px-2.5 py-1.5 text-[12px] resize-none focus:outline-none focus:border-[var(--line-strong)] transition-colors',
+              'placeholder:text-[var(--ink-secondary)]',
               TEXT_MAIN,
             )}
             data-testid="my-day-focus-note"
@@ -621,10 +617,10 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
       {hasResult && generating && progress}
       {!generating && failed && session?.error && (
         <div
-          className="flex items-start gap-1.5 rounded-lg bg-[#FEF2F2] dark:bg-red-950/20 px-3 py-2 text-[12px]"
+          className="flex items-start gap-1.5 rounded-lg bg-[var(--signal-danger-soft)] px-3 py-2 text-[12px]"
           data-testid="my-day-ai-error"
         >
-          <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[#EF4444]" />
+          <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[var(--signal-danger)]" />
           <span className={TEXT_MAIN}>
             {session.error}
             {hasResult && '(下面仍是上一次生成的建议,可以继续采纳)'}
@@ -635,12 +631,12 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
       {/* 结果:一句结果标题 + 紧凑的行动清单在前;采纳栏紧跟在后面,模型假设单列在两者之间,取舍说明放在最后 */}
       {hasResult && session && (
         <div
-          className={cn('space-y-2', setupVisible && 'border-t border-[#E5E7EB] dark:border-white/[0.08] pt-2')}
+          className={cn('space-y-2', setupVisible && 'border-t border-[var(--line-hairline)] pt-2.5')}
           data-testid="my-day-proposal"
         >
           <div className="space-y-1">
             <div className={cn('text-[13px] font-semibold', TEXT_MAIN)}>建议今天重点推进这 {draftCount} 件</div>
-            <div className="divide-y divide-[#E5E7EB] dark:divide-white/[0.08]">
+            <div className="divide-y divide-[var(--line-hairline)]">
               {session.drafts.map((draft, index) => (
                 <MyDayActionCard
                   key={`${draft.root_task_id}-${index}`}
@@ -660,7 +656,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
             <div className="space-y-0.5" data-testid="my-day-assumptions">
               {session.assumptions.map((a, i) => (
                 <div key={i} className={cn('flex items-start gap-1.5 text-[12px] leading-relaxed', TEXT_SECONDARY)}>
-                  <Info size={12} className="mt-0.5 shrink-0 text-amber-500" />
+                  <Info size={12} className="mt-0.5 shrink-0 text-[var(--signal-warning)]" />
                   <span className="text-pretty">
                     {i === 0 && <span className={cn('mr-1', TEXT_MAIN)}>模型假设(待确认,非已确认事实):</span>}
                     {a}
@@ -673,7 +669,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
           {/* 采纳摘要:生成中不出现,免得采纳到正在被替换的那一份 */}
           {!generating && (
             <div
-              className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5 rounded-lg bg-white dark:bg-white/[0.04] border border-[#E5E7EB] dark:border-white/[0.08] px-3 py-2"
+              className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5 rounded-lg bg-[var(--surface-elevated)] border border-[var(--line-hairline)] px-3 py-2.5"
               data-testid="my-day-adopt-summary"
             >
               <div className="flex-1 min-w-[260px] space-y-0.5">
@@ -687,8 +683,8 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
                   </div>
                 )}
                 {unselectedMandatory.length > 0 && (
-                  <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-[12px]">
-                    <AlertTriangle size={12} className="mt-0.5 shrink-0 text-amber-500" />
+                  <div className="flex items-start gap-1.5 rounded-lg bg-[var(--signal-warning-soft)] px-2.5 py-1.5 text-[12px]">
+                    <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[var(--signal-warning)]" />
                     <span className={TEXT_MAIN}>
                       曾标记必做但未选中:{unselectedMandatory.map((d) => d.root_title).join(' ·')}(以你的最终选择为准)
                     </span>

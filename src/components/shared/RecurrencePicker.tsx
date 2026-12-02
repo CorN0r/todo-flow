@@ -87,24 +87,28 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
         <span
           ref={triggerRef as React.RefObject<HTMLSpanElement>}
           onClick={() => setOpen(!open)}
-          className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium bg-[#F59E0B]/[0.10] text-[#F59E0B] cursor-pointer transition-colors hover:opacity-80"
+          className={cn(
+            'group/chip inline-flex items-center gap-1.5 text-[12px] px-2 rounded-md font-medium bg-[var(--surface-recessed)] text-[var(--ink-primary)] cursor-pointer transition-colors hover:bg-[var(--surface-active)]',
+            iconOnly === 'label' ? 'py-1' : 'py-0.5',
+          )}
         >
-          <Repeat size={12} />
+          <Repeat size={12} strokeWidth={1.75} className="text-[var(--ink-secondary)]" />
           <span className="truncate max-w-[80px]">{recLabel}</span>
           <span role="button" tabIndex={0}
+            aria-label="清除重复"
             onClick={(e) => { e.stopPropagation(); clear(); }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); clear(); } }}
-            className="opacity-60 hover:opacity-100 transition-opacity cursor-pointer">
-            <X size={12} />
+            className="inline-flex items-center justify-center overflow-hidden w-0 opacity-0 group-hover/chip:w-3 group-hover/chip:opacity-65 hover:!opacity-100 transition-all duration-150 cursor-pointer">
+            <X size={11} />
           </span>
         </span>
       ) : iconOnly === 'label' ? (
         <button
           ref={triggerRef}
           onClick={() => setOpen(!open)}
-          className="inline-flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full text-[#9CA3AF] bg-[#F3F4F6] dark:bg-white/[0.04] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08] transition-colors"
+          className="inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors"
         >
-          <Repeat size={12} />重复
+          <Repeat size={12.5} strokeWidth={1.75} />重复
         </button>
       ) : (
       <button
@@ -112,14 +116,14 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
         onClick={() => setOpen(!open)}
         className={cn(
           iconOnly
-            ? 'flex items-center justify-center shrink-0 rounded-full bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.1] transition-colors'
+            ? 'flex items-center justify-center shrink-0 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors'
             : cn('flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors border font-medium',
-              config ? 'border-[#7C72F6]/30 bg-[#7C72F6]/[0.06] dark:bg-[#7C72F6]/[0.12] text-[#7C72F6]' : 'border-[#E5E7EB] dark:border-white/[0.07] text-[#9CA3AF] hover:border-[#D1D5DB] hover:text-[#6B7280]'),
+              config ? 'border-[var(--line-strong)] bg-[var(--surface-selected)] text-[var(--ink-primary)]' : 'border-[var(--line-subtle)] text-[var(--ink-tertiary)] hover:border-[var(--line-strong)] hover:text-[var(--ink-secondary)]'),
         )}
         style={iconOnly ? { width: '28px', height: '28px' } : undefined}
         title={iconOnly ? (config ? formatRecurrence(value) : '重复') : undefined}
       >
-        <Repeat size={iconOnly ? 13 : 14} />
+        <Repeat size={iconOnly ? 13 : 14} strokeWidth={1.75} />
         {!iconOnly && <span>{formatRecurrence(value)}</span>}
         {!iconOnly && <ChevronDown size={12} />}
       </button>
@@ -129,47 +133,45 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
         <Portal>
           <div className="fixed inset-0 z-40" onClick={() => { setOpen(false); setCustomOpen(false); }} />
           <div
-            className="fixed z-50 popover-surface border rounded-2xl shadow-xl p-1.5 min-w-[200px]"
+            className="fixed z-50 popover-surface border rounded-xl p-1 min-w-[200px]"
             style={{ top: pos.top, left: pos.left }}
           >
-            {/* Presets。行要写成块级:行内块的行会让浏览器把菜单的“内容宽度”算成所有行并排,菜单被撑得很宽 */}
             {presets.map((p) => (
               <button
                 key={`${p.type}-${p.interval}`}
                 onClick={() => apply(p.type, p.interval)}
                 className={cn(
-                  'block w-full text-left px-3 py-2 rounded-lg text-[13px] transition-colors',
+                  'block w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] transition-colors',
                   config?.type === p.type && config?.interval === p.interval
-                    ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6] font-medium'
-                    : 'text-[#111827] dark:text-white/90 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]',
+                    ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
                 )}
               >
                 {formatRecurrence(serializeRecurrence(p))}
               </button>
             ))}
 
-            {/* Custom */}
             <button
               onClick={() => setCustomOpen(!customOpen)}
-              className="block w-full text-left px-3 py-2 rounded-lg text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors text-[#9CA3AF]"
+              className="block w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-[var(--surface-hover)] transition-colors text-[var(--ink-tertiary)]"
             >
               自定义...
             </button>
 
             {customOpen && (
-              <div className="mt-1 p-2 border-t border-[#F3F4F6] dark:border-white/[0.06] space-y-2.5">
+              <div className="mt-1 p-2 border-t border-[var(--line-hairline)] space-y-2.5">
                 <div>
-                  <label className="text-[10px] text-[#9CA3AF] font-semibold tracking-wide">频率</label>
+                  <label className="text-[10.5px] text-[var(--ink-tertiary)] font-medium">频率</label>
                   <div className="flex gap-1 mt-1">
                     {frequencies.map((f) => (
                       <button
                         key={f.value}
                         onClick={() => setType(f.value)}
                         className={cn(
-                          'px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors',
+                          'px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors',
                           type === f.value
-                            ? 'bg-[#7C72F6] text-white'
-                            : 'bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.1]',
+                            ? 'bg-[var(--action-primary)] text-[var(--action-primary-ink)]'
+                            : 'bg-[var(--surface-recessed)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
                         )}
                       >
                         {f.label}
@@ -178,7 +180,7 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
                   </div>
                 </div>
                 <div>
-                  <label className="text-[10px] text-[#9CA3AF] font-semibold tracking-wide">间隔</label>
+                  <label className="text-[10.5px] text-[var(--ink-tertiary)] font-medium">间隔</label>
                   <div className="flex items-center gap-1.5 mt-1">
                     <input
                       type="number"
@@ -186,9 +188,9 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
                       max={99}
                       value={interval}
                       onChange={(e) => setInterval(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-14 text-[12px] px-2 py-1 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6] text-[#111827] dark:text-white/90 text-center"
+                      className="w-14 text-[12px] tabular-nums px-2 py-1 rounded-md border border-[var(--line-subtle)] bg-[var(--surface-recessed)]/50 outline-none focus:border-[var(--line-strong)] text-[var(--ink-primary)] text-center"
                     />
-                    <span className="text-[12px] text-[#9CA3AF]">
+                    <span className="text-[12px] text-[var(--ink-tertiary)]">
                       {type === 'daily' ? '天' : type === 'weekly' ? '周' : type === 'monthly' ? '月' : '年'}
                     </span>
                   </div>
@@ -196,13 +198,13 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
                 <div className="flex gap-2 pt-1">
                   <button
                     onClick={() => apply(type, interval)}
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-[#7C72F6] text-white text-[12px] font-medium hover:bg-[#6D63E6] transition-colors"
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] text-[12px] font-medium hover:bg-[var(--action-primary-hover)] transition-colors"
                   >
                     确定
                   </button>
                   <button
                     onClick={() => setCustomOpen(false)}
-                    className="px-3 py-1.5 rounded-lg bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] text-[12px] font-medium hover:bg-[#E5E7EB] dark:hover:bg-white/[0.1] transition-colors"
+                    className="px-3 py-1.5 rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-secondary)] text-[12px] font-medium hover:bg-[var(--surface-hover)] transition-colors"
                   >
                     取消
                   </button>
@@ -211,10 +213,10 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
             )}
 
             {config && (
-              <div className="border-t border-[#F3F4F6] dark:border-white/[0.06] mt-1 pt-1">
+              <div className="border-t border-[var(--line-hairline)] mt-1 pt-1">
                 <button
                   onClick={clear}
-                  className="w-full text-left px-3 py-2 rounded-lg text-[13px] text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 transition-colors font-medium"
+                  className="block w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors font-medium"
                 >
                   移除重复
                 </button>

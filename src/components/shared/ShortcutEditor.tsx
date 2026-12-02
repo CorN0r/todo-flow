@@ -63,7 +63,7 @@ export function ShortcutEditor() {
 
   if (!isLoaded) {
     return (
-      <div className="text-sm text-[#9CA3AF] py-4">加载中...</div>
+      <div className="text-[13px] text-[var(--ink-tertiary)] py-4">加载中...</div>
     );
   }
 
@@ -71,9 +71,9 @@ export function ShortcutEditor() {
     <div className="space-y-6">
       {/* 冲突警告 */}
       {conflicts.length > 0 && (
-        <div className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/10 p-3">
-          <p className="text-sm font-medium text-red-600 dark:text-red-400 mb-2">快捷键冲突</p>
-          <ul className="text-xs text-red-500 dark:text-red-400 space-y-0.5">
+        <div className="rounded-xl border border-[var(--signal-danger)]/30 bg-[var(--signal-danger-soft)] p-3.5">
+          <p className="text-[13px] font-medium text-[var(--signal-danger)] mb-1.5">快捷键冲突</p>
+          <ul className="text-[12px] text-[var(--signal-danger)] space-y-0.5">
             {conflicts.map((c, i) => (
               <li key={i}>
                 {c.keys}: {c.ids.map((id) => defs.find((d) => d.id === id)?.label || id).join(' 与 ')}
@@ -85,12 +85,12 @@ export function ShortcutEditor() {
 
       {Array.from(groups.entries()).map(([category, items]) => (
         <div key={category}>
-          <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#6B7280] uppercase tracking-wider mb-2">
+          <h4 className="flex items-center gap-1.5 section-label mb-2.5">
             {CATEGORY_ICONS[category]}
             {CATEGORY_LABELS[category] || category}
           </h4>
-          <div className="rounded-lg border border-[#F3F4F6] dark:border-white/[0.07] overflow-hidden">
-            {items.map((def, idx) => {
+          <div className="rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-elevated)] overflow-hidden divide-y divide-[var(--line-hairline)]">
+            {items.map((def) => {
               const config = shortcutMap[def.id];
               const keys = config?.keys || '';
               const isConflict = conflictIds.has(def.id);
@@ -99,15 +99,13 @@ export function ShortcutEditor() {
                 <div
                   key={def.id}
                   className={`flex items-center justify-between px-4 py-2.5 ${
-                    idx < items.length - 1
-                      ? 'border-b border-[#F3F4F6] dark:border-white/[0.04]'
-                      : ''
-                  } ${isConflict ? 'bg-red-50/50 dark:bg-red-900/5' : ''}`}
+                    isConflict ? 'bg-[var(--signal-danger-soft)]' : ''
+                  }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm text-[#111827] dark:text-white/85">{def.label}</span>
+                    <span className="text-[13px] text-[var(--ink-primary)]">{def.label}</span>
                     {isConflict && (
-                      <span className="text-[10px] text-red-500 truncate">
+                      <span className="text-[11px] text-[var(--signal-danger)] truncate">
                         {conflictMessages[def.id]}
                       </span>
                     )}
@@ -131,7 +129,7 @@ export function ShortcutEditor() {
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs text-[#6B7280] hover:text-[#111827] dark:hover:text-white/80 rounded-md hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] rounded-lg hover:bg-[var(--surface-hover)] transition-colors"
         >
           <RotateCcw size={12} />
           恢复默认快捷键

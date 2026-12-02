@@ -28,17 +28,17 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       if (this.props.fallback) return this.props.fallback;
       return (
-        <div className="p-6 text-center">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-red-100 dark:bg-red-900/50 mb-4">
-            <span className="text-red-500 text-xl font-bold">!</span>
+        <div className="p-8 text-center">
+          <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[var(--signal-danger-soft)] mb-4">
+            <span className="text-[var(--signal-danger)] text-lg font-semibold">!</span>
           </div>
-          <h3 className="text-sm font-semibold mb-1">出了点问题</h3>
-          <p className="text-xs text-[#6B7280] mb-3 max-w-md mx-auto">
+          <h3 className="text-[14px] font-semibold text-[var(--ink-primary)] mb-1">出了点问题</h3>
+          <p className="text-[12px] text-[var(--ink-tertiary)] mb-4 max-w-md mx-auto">
             {this.state.error?.message || '发生未知错误'}
           </p>
           <button
             onClick={() => this.setState({ hasError: false, error: null })}
-            className="text-xs px-4 py-1.5 rounded-lg bg-[#7C72F6] text-white hover:opacity-90"
+            className="text-[12px] font-medium px-4 py-1.5 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] transition-colors pressable"
           >
             Try again
           </button>

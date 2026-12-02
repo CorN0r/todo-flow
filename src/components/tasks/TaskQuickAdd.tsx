@@ -11,6 +11,7 @@ import { RecurrencePicker } from '../shared/RecurrencePicker';
 import { priorityColors, priorityLabels, PRIORITY_HEX } from '../../lib/priority';
 import { parseTaskTitle, matchTagName } from '../../lib/nlp';
 import { todayISO, getReminderPresets, getReminderLabel } from '../../lib/date';
+import { cn } from '../../lib/cn';
 
 interface TaskQuickAddProps {
   tagId?: string;
@@ -35,20 +36,20 @@ function ChipBtn({ active, activeClass, activeStyle, icon, label, onClear, onCli
   if (active) {
     return (
       <div onClick={onClick}
-        className={(activeClass || 'inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium') + ' cursor-pointer hover:opacity-80 transition-opacity'}
+        className={(activeClass || 'inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-md font-medium') + ' cursor-pointer hover:opacity-80 transition-opacity'}
         style={activeStyle}>
         {icon}
         <span className="truncate max-w-[90px]">{label}</span>
         <button onClick={(e) => { e.stopPropagation(); onClear(); }}
           className="shrink-0 opacity-60 hover:opacity-100 transition-opacity">
-          <X size={12} />
+          <X size={11} />
         </button>
       </div>
     );
   }
   return (
     <button onClick={onClick}
-      className="flex items-center justify-center shrink-0 rounded-full bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.1] transition-colors"
+      className="flex items-center justify-center shrink-0 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors"
       style={{ width: 28, height: 28 }}
       title={title}>
       {icon}
@@ -77,7 +78,6 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
   const reminderBtnRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
-  // 被 N 快捷键唤醒后自动聚焦
   useEffect(() => {
     titleInputRef.current?.focus();
   }, []);
@@ -140,9 +140,8 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
   };
 
   return (
-    <div className="flex flex-col rounded-xl bg-white dark:bg-[#1e1e32] shadow-[0px_2px_8px_0px_rgba(124,114,246,0.08)]"
-      style={{ border: '1.5px solid rgba(124, 114, 246, 0.25)' }}>
-      <div className="flex items-center" style={{ height: '56px', padding: '0px 10px', gap: '6px' }}>
+    <div className="flex flex-col rounded-xl bg-[var(--surface-elevated)] border border-[var(--line-subtle)] focus-within:border-[var(--line-strong)] shadow-[var(--card-shadow)] transition-colors duration-150">
+      <div className="flex items-center h-[48px] px-3 gap-1.5">
         <input
           ref={titleInputRef}
           value={title}
@@ -150,23 +149,22 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleSubmit(); } if (e.key === 'Escape') handleCancel(); }}
           placeholder={placeholder}
           autoFocus
-          className="flex-1 min-w-[80px] bg-transparent text-[14px] outline-none placeholder:text-[#9CA3AF] text-[#111827] dark:text-white/90"
+          className="flex-1 min-w-[80px] bg-transparent text-[14px] outline-none placeholder:text-[var(--ink-tertiary)] text-[var(--ink-primary)]"
         />
 
-        {/* Date */}
         <DatePicker value={dueDate} onChange={setDueDate} showTime iconOnly />
 
         {/* Reminder */}
         <div className="relative" ref={reminderBtnRef}>
           <ChipBtn
             active={!!reminderOffset}
-            activeClass="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium bg-[#7C72F6]/[0.10] text-[#7C72F6]"
-            icon={<Bell size={12} />}
+            activeClass="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-md font-medium bg-[var(--surface-selected)] text-[var(--ink-primary)]"
+            icon={<Bell size={13} strokeWidth={1.75} />}
             label={getReminderLabel(reminderOffset)}
             onClear={() => setReminderOffset('')}
             onClick={() => {
               const rect = reminderBtnRef.current?.getBoundingClientRect();
-              setReminderPickerPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
+              setReminderPickerPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
               closeAll();
               setShowReminderPicker(true);
             }}
@@ -175,11 +173,14 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
           {showReminderPicker && (
             <Portal>
               <div className="fixed inset-0 z-40" onClick={() => setShowReminderPicker(false)} aria-hidden="true" />
-              <div className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[130px]"
+              <div className="fixed z-50 popover-surface border rounded-xl p-1 min-w-[136px]"
                 style={reminderPickerPos ?? { top: 0, left: 0 }}>
                 {Object.entries(getReminderPresets()).map(([key, { label }]) => (
                   <button key={key} onClick={() => { setReminderOffset(key); setShowReminderPicker(false); }}
-                    className={`block w-full text-left px-3 py-1.5 text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors ${reminderOffset === key ? 'text-[#7C72F6] font-medium' : 'text-[#111827] dark:text-white/90'}`}>
+                    className={cn(
+                      'block w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] transition-colors',
+                      reminderOffset === key ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium' : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                    )}>
                     {label}
                   </button>
                 ))}
@@ -192,14 +193,14 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
         <div className="relative" ref={priorityBtnRef}>
           <ChipBtn
             active={effectivePriority > 0}
-            activeClass="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium"
-            activeStyle={{ backgroundColor: PRIORITY_HEX[effectivePriority] + '18', color: PRIORITY_HEX[effectivePriority] }}
-            icon={<Flag size={12} />}
+            activeClass="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-md font-medium bg-[var(--surface-selected)]"
+            activeStyle={{ color: PRIORITY_HEX[effectivePriority] }}
+            icon={<Flag size={13} strokeWidth={1.75} />}
             label={priorityLabels[effectivePriority]}
             onClear={() => setPriority(0)}
             onClick={() => {
               const rect = priorityBtnRef.current?.getBoundingClientRect();
-              setPriorityPickerPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
+              setPriorityPickerPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
               closeAll();
               setShowPriorityPicker(true);
             }}
@@ -208,13 +209,16 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
           {showPriorityPicker && (
             <Portal>
               <div className="fixed inset-0 z-40" onClick={() => setShowPriorityPicker(false)} aria-hidden="true" />
-              <div className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[120px]"
+              <div className="fixed z-50 popover-surface border rounded-xl p-1 min-w-[128px]"
                 style={priorityPickerPos ?? { top: 0, left: 0 }}>
                 {Object.entries(priorityLabels).map(([k, v]) => (
                   <button key={k} onClick={() => { setPriority(Number(k)); setShowPriorityPicker(false); }}
-                    className={`w-full text-left px-3 py-1.5 text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] flex items-center gap-2 ${effectivePriority === Number(k) ? 'font-medium' : 'text-[#111827] dark:text-white/90'}`}>
-                    <Flag size={13} className={priorityColors[Number(k)]} />
-                    <span className={priorityColors[Number(k)]}>{v}</span>
+                    className={cn(
+                      'w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-[var(--surface-hover)] flex items-center gap-2 transition-colors',
+                      effectivePriority === Number(k) ? 'bg-[var(--surface-selected)] font-medium' : 'text-[var(--ink-primary)]',
+                    )}>
+                    <Flag size={12.5} className={priorityColors[Number(k)]} />
+                    <span className={Number(k) > 0 ? priorityColors[Number(k)] : 'text-[var(--ink-secondary)]'}>{v}</span>
                   </button>
                 ))}
               </div>
@@ -228,44 +232,46 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
             {selectedTags.map((t) => (
               <span key={t.id} onClick={() => {
                 const rect = tagBtnRef.current?.getBoundingClientRect();
-                setTagPickerPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
+                setTagPickerPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
                 closeAll();
                 setShowTagPicker(true);
               }}
-                className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium cursor-pointer hover:opacity-80 transition-opacity"
-                style={{ backgroundColor: (t.color || '#7C72F6') + '20', color: t.color }}>
-                <Tag size={12} />
+                className="inline-flex items-center gap-1.5 text-[12px] px-2 py-0.5 rounded-md font-medium bg-[var(--surface-selected)] text-[var(--ink-primary)] cursor-pointer hover:opacity-80 transition-opacity">
+                <span className="w-[6px] h-[6px] rounded-full opacity-85" style={{ backgroundColor: t.color }} />
                 <span className="truncate max-w-[90px]">{t.name}</span>
                 <button onClick={(e) => { e.stopPropagation(); setSelectedTagIds((prev) => prev.filter((id) => id !== t.id)); }}
                   className="shrink-0 opacity-60 hover:opacity-100 transition-opacity">
-                  <X size={12} />
+                  <X size={11} />
                 </button>
               </span>
             ))}
             <button onClick={() => {
               const rect = tagBtnRef.current?.getBoundingClientRect();
-              setTagPickerPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
+              setTagPickerPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
               closeAll();
               setShowTagPicker(true);
             }}
-              className="flex items-center justify-center shrink-0 rounded-full bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.1] transition-colors"
+              className="flex items-center justify-center shrink-0 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors"
               style={{ width: 28, height: 28 }}
               title="标签">
-              <Tag size={12} />
+              <Tag size={13} strokeWidth={1.75} />
             </button>
             {showTagPicker && (
               <Portal>
                 <div className="fixed inset-0 z-40" onClick={() => setShowTagPicker(false)} aria-hidden="true" />
-                <div className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[150px]"
+                <div className="fixed z-50 popover-surface border rounded-xl p-1 min-w-[160px]"
                   style={tagPickerPos ?? { top: 0, left: 0 }}>
                   {tags.map((t) => {
                     const active = selectedTagIds.includes(t.id);
                     return (
                       <button key={t.id} onClick={() => { setSelectedTagIds((prev) => active ? prev.filter((id) => id !== t.id) : [...prev, t.id]); }}
-                        className={`w-full text-left px-3 py-1.5 text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] flex items-center gap-2 ${active ? 'text-[#7C72F6] font-medium' : 'text-[#111827] dark:text-white/90'}`}>
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: t.color }} />
+                        className={cn(
+                          'w-full text-left px-2.5 py-1.5 rounded-lg text-[13px] flex items-center gap-2 transition-colors',
+                          active ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium' : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                        )}>
+                        <span className="w-[7px] h-[7px] rounded-full opacity-85" style={{ backgroundColor: t.color }} />
                         {t.name}
-                        {active && <Check size={13} className="ml-auto" />}
+                        {active && <Check size={13} className="ml-auto text-[var(--ink-primary)]" />}
                       </button>
                     );
                   })}
@@ -275,42 +281,41 @@ export function TaskQuickAdd({ tagId, parentTaskId, placeholder = '添加任务.
           </div>
         )}
 
-        {/* Recurrence */}
         <RecurrencePicker value={recurrence} onChange={setRecurrence} iconOnly />
 
-        {/* Submit */}
+        <div className="w-px h-4 bg-[var(--line-hairline)] mx-0.5" aria-hidden="true" />
+
         <button onClick={handleSubmit} disabled={!effectiveTitle.trim()}
-          className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          className="shrink-0 w-7 h-7 rounded-md flex items-center justify-center bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-35 disabled:cursor-not-allowed pressable"
           aria-label="创建任务">
-          <Check size={14} style={{ strokeWidth: 2.5 }} />
+          <Check size={14} strokeWidth={2.2} />
         </button>
 
-        {/* Cancel */}
         {onCancel && (
-          <button onClick={handleCancel} className="shrink-0 p-1 rounded-md hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors" aria-label="Cancel">
-            <X size={14} className="text-[#6B7280]" />
+          <button onClick={handleCancel} className="shrink-0 p-1 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors" aria-label="Cancel">
+            <X size={14} />
           </button>
         )}
       </div>
 
       {/* NLP hints */}
       {nlpHint && (
-        <div className="flex items-center gap-2 px-4 pb-2.5" style={{ paddingLeft: '54px' }}>
+        <div className="flex items-center gap-2 px-3 pb-2.5 border-t border-[var(--line-hairline)] pt-2">
           {nlpHint.date && (
-            <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-md bg-[#7C72F6]/[0.08] text-[#7C72F6] font-medium">日期: {nlpHint.date}</span>
+            <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-secondary)] font-medium tabular-nums">日期: {nlpHint.date}</span>
           )}
           {nlpHint.priority != null && (
-            <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-md font-medium border border-current/20" style={{ color: PRIORITY_HEX[nlpHint.priority] }}>
-              <Flag size={12} />{priorityLabels[nlpHint.priority]}
+            <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] font-medium" style={{ color: PRIORITY_HEX[nlpHint.priority] }}>
+              <Flag size={11} />{priorityLabels[nlpHint.priority]}
             </span>
           )}
           {nlpHint.recurrence && (
-            <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-md bg-[#F59E0B]/[0.08] text-[#F59E0B] font-medium">
+            <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-secondary)] font-medium">
               {nlpHint.recurrence.includes('daily') ? '每天' : nlpHint.recurrence.includes('weekly') ? '每周' : nlpHint.recurrence.includes('monthly') ? '每月' : '每年'}
             </span>
           )}
           {nlpHint.tagName && (
-            <span className={`inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-md font-medium ${nlpTagId ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6]' : 'bg-[#EF4444]/[0.08] text-[#EF4444]'}`}>
+            <span className={cn('inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] font-medium', nlpTagId ? 'text-[var(--ink-primary)]' : 'text-[var(--signal-danger)]')}>
               #{nlpHint.tagName}{!nlpTagId ? ' ?' : ''}
             </span>
           )}

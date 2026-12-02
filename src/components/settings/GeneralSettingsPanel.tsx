@@ -19,50 +19,50 @@ const THEME_OPTIONS: ThemeOption[] = [
   {
     key: 'light',
     label: '浅色',
-    desc: '明亮通透',
+    desc: '冷灰极简',
     icon: Sun,
-    previewBg: '#F6F6FA',
-    previewAccent: '#7C72F6',
+    previewBg: '#F7F8FA',
+    previewAccent: '#171B24',
   },
   {
     key: 'dark',
     label: '深色',
-    desc: '沉静护眼',
+    desc: '曜石冷静',
     icon: Moon,
-    previewBg: '#161626',
-    previewAccent: '#7972F8',
+    previewBg: '#131720',
+    previewAccent: '#E6ECF5',
   },
   {
     key: 'warm',
     label: '温暖石炭',
-    desc: '暖炭哑金',
+    desc: '烟熏古铜金',
     icon: Flame,
-    previewBg: '#1c1a17',
-    previewAccent: '#C9A84C',
+    previewBg: 'linear-gradient(135deg, #171411 0%, #221E1A 100%)',
+    previewAccent: '#CFA04C',
   },
   {
     key: 'lumina',
     label: '浮光',
-    desc: '柔和灰蓝',
+    desc: '暖纸雾岩蓝',
     icon: Lightbulb,
-    previewBg: '#FAF9F7',
-    previewAccent: '#6B7FA0',
+    previewBg: '#F6F3ED',
+    previewAccent: '#305A84',
   },
   {
     key: 'glass',
     label: '玻璃',
-    desc: '半透明质感',
+    desc: '深海琉璃紫',
     icon: Sparkles,
-    previewBg: 'linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%)',
-    previewAccent: '#8678f8',
+    previewBg: 'linear-gradient(135deg, #161830 0%, #103766 100%)',
+    previewAccent: '#6E5EE8',
   },
   {
     key: 'system',
     label: '跟随系统',
     desc: '自动切换',
     icon: Monitor,
-    previewBg: 'linear-gradient(135deg, #F6F6FA 49.5%, #161626 50.5%)',
-    previewAccent: '#7C72F6',
+    previewBg: 'linear-gradient(135deg, #F7F8FA 49.5%, #131720 50.5%)',
+    previewAccent: '#305A84',
   },
 ];
 
@@ -113,10 +113,10 @@ export function GeneralSettingsPanel() {
                   onClick={() => setTheme(opt.key)}
                   aria-pressed={selected}
                   className={cn(
-                    'flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all',
+                    'flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-colors',
                     selected
-                      ? 'border-[#7C72F6] bg-[#7C72F6]/[0.08]'
-                      : 'border-[#F3F4F6] dark:border-white/[0.07] hover:bg-[#F9FAFB] dark:hover:bg-white/[0.04]',
+                      ? 'border-[var(--action-primary)] bg-[var(--surface-selected)]'
+                      : 'border-[var(--line-hairline)] hover:bg-[var(--surface-hover)] hover:border-[var(--line-subtle)]',
                   )}
                 >
                   <div
@@ -127,21 +127,21 @@ export function GeneralSettingsPanel() {
                     }}
                   >
                     <span
-                      className="w-3 h-3 rounded-full shadow-sm"
+                      className="w-2.5 h-2.5 rounded-full shadow-xs"
                       style={{ backgroundColor: opt.previewAccent }}
                     />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
-                      <Icon size={12} className="text-[#6B7280] shrink-0" />
-                      <span className="text-[12.5px] font-medium text-[#111827] dark:text-white/90 truncate">
+                      <Icon size={12} className="text-[var(--ink-tertiary)] shrink-0" />
+                      <span className="text-[12.5px] font-medium text-[var(--ink-primary)] truncate">
                         {opt.label}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#9CA3AF] truncate">{opt.desc}</div>
+                    <div className="text-[11px] text-[var(--ink-muted)] truncate">{opt.desc}</div>
                   </div>
                   {selected && (
-                    <Check size={14} className="text-[#7C72F6] shrink-0" />
+                    <Check size={14} className="text-[var(--action-primary)] shrink-0" />
                   )}
                 </button>
               );
@@ -158,7 +158,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsCard divided>
           <SettingsRow
-            icon={<Rocket size={16} />}
+            icon={<Rocket size={15} />}
             title="开机启动"
             description="登录 Windows 后自动启动 TodoFlow"
             control={
@@ -170,7 +170,7 @@ export function GeneralSettingsPanel() {
             }
           />
           <SettingsRow
-            icon={<Bell size={16} />}
+            icon={<Bell size={15} />}
             title="系统通知"
             description="提醒到期时会弹出常驻提醒窗口；开启后同时发送一条 Windows 系统通知作为记录"
             control={

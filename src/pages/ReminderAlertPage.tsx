@@ -80,10 +80,11 @@ export function ReminderAlertPage() {
   }, []);
 
   useEffect(() => {
-    refresh(false);
     let unlisten: (() => void) | null = null;
     let cancelled = false;
     (async () => {
+      await refresh(false);
+      if (cancelled) return;
       const u = await listen('alerts-updated', () => {
         refresh(true);
       });
@@ -129,15 +130,15 @@ export function ReminderAlertPage() {
 
   return (
     <div
-      className="h-screen w-screen select-none flex flex-col text-white"
-      style={{ background: 'linear-gradient(160deg, #23233a 0%, #1a1a2e 55%, #16161f 100%)' }}
+      className="h-screen w-screen select-none flex flex-col text-[#F2F2F0]"
+      style={{ background: 'linear-gradient(160deg, #17181C 0%, #111215 60%, #0C0D0F 100%)' }}
     >
       {/* Header(标题栏可拖拽) */}
       <div className="flex items-center gap-2 px-4 pt-3.5 pb-2" data-tauri-drag-region>
-        <div className="w-7 h-7 rounded-full bg-[#7C72F6]/20 flex items-center justify-center animate-pulse">
-          <Bell size={14} className="text-[#a99ef9]" />
+        <div className="w-6 h-6 rounded-full bg-[#DC5F5F]/15 flex items-center justify-center">
+          <Bell size={13} className="text-[#E07575]" />
         </div>
-        <span className="text-[13px] font-semibold text-white/85" data-tauri-drag-region>任务提醒</span>
+        <span className="text-[12.5px] font-medium text-white/80 tracking-wide" data-tauri-drag-region>任务提醒</span>
         {total > 1 && (
           <span className="text-[11px] text-white/40 tabular-nums">第 1 条 / 共 {total} 条</span>
         )}
@@ -145,7 +146,7 @@ export function ReminderAlertPage() {
         <button
           onClick={() => current && run(() => dismissAlert(current.reminder_id))}
           disabled={!current || busy}
-          className="w-6 h-6 rounded-full flex items-center justify-center text-white/35 hover:text-white/85 hover:bg-white/[0.08] transition-colors disabled:opacity-30"
+          className="w-6 h-6 rounded-md flex items-center justify-center text-white/35 hover:text-white/85 hover:bg-white/[0.08] transition-colors disabled:opacity-30"
           title="关闭此提醒"
         >
           <X size={13} />
@@ -154,15 +155,15 @@ export function ReminderAlertPage() {
 
       {/* 时钟 */}
       <div className="flex flex-col items-center pt-2 pb-1" data-tauri-drag-region>
-        <div className="text-[44px] leading-none font-bold tabular-nums tracking-tight" data-tauri-drag-region>
+        <div className="text-[42px] leading-none font-semibold tabular-nums tracking-[-0.04em]" data-tauri-drag-region>
           {clock}
         </div>
-        <div className="text-[12px] text-white/40 mt-1.5" data-tauri-drag-region>{dateLabel}</div>
+        <div className="text-[11.5px] text-white/40 mt-2" data-tauri-drag-region>{dateLabel}</div>
       </div>
 
       {/* 任务信息 */}
-      <div className="mx-4 mt-3 rounded-xl bg-white/[0.05] border border-white/[0.07] px-4 py-3">
-        <div className="text-[15px] font-medium leading-snug break-words line-clamp-2">
+      <div className="mx-4 mt-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] px-4 py-3">
+        <div className="text-[14.5px] font-medium leading-snug break-words line-clamp-2 text-[#F2F2F0]">
           {current ? current.title : '—'}
         </div>
         {current && (
@@ -173,7 +174,7 @@ export function ReminderAlertPage() {
       </div>
 
       {/* 推迟档位 */}
-      <div className="px-4 mt-3">
+      <div className="px-4 mt-3.5">
         <div className="text-[11px] text-white/40 mb-1.5">稍后提醒</div>
         <div className="flex gap-1.5">
           {SNOOZE_OPTIONS.map((opt) => (
@@ -181,7 +182,7 @@ export function ReminderAlertPage() {
               key={opt.minutes}
               onClick={() => current && run(() => snoozeAlert(current.reminder_id, opt.minutes))}
               disabled={!current || busy}
-              className="flex-1 py-1.5 rounded-lg text-[12px] text-white/70 bg-white/[0.06] border border-white/[0.08] hover:bg-[#7C72F6]/25 hover:text-white hover:border-[#7C72F6]/40 transition-colors disabled:opacity-30"
+              className="flex-1 py-1.5 rounded-lg text-[12px] text-white/75 bg-white/[0.05] border border-white/[0.08] hover:bg-white/[0.11] hover:text-white transition-colors disabled:opacity-30"
             >
               {opt.label}
             </button>
@@ -190,30 +191,30 @@ export function ReminderAlertPage() {
       </div>
 
       {/* 主操作 */}
-      <div className="flex gap-2 px-4 mt-3.5">
+      <div className="flex gap-2 px-4 mt-4">
         <button
           onClick={handleComplete}
           disabled={!current || busy}
-          className="flex-1 h-10 rounded-xl bg-[#7C72F6] hover:bg-[#6d63e8] text-white text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40"
+          className="flex-1 h-9 rounded-lg bg-[#F2F2F0] hover:bg-white text-[#111214] text-[13px] font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 pressable"
         >
-          <Check size={15} /> 完成任务
+          <Check size={14} strokeWidth={2.5} /> 完成任务
         </button>
         <button
           onClick={() => showMainFromWidget().catch(() => {})}
-          className="h-10 px-4 rounded-xl bg-white/[0.06] border border-white/[0.08] text-white/70 hover:text-white hover:bg-white/[0.1] text-[13px] flex items-center justify-center gap-1.5 transition-colors"
+          className="h-9 px-3.5 rounded-lg bg-white/[0.05] border border-white/[0.08] text-white/75 hover:text-white hover:bg-white/[0.10] text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-colors"
           title="在主窗口查看"
         >
-          <ExternalLink size={14} /> 查看任务
+          <ExternalLink size={13} /> 查看任务
         </button>
       </div>
 
       {error && (
-        <div className="px-4 mt-2 text-[11px] text-red-400/80 truncate" title={error}>
+        <div className="px-4 mt-2 text-[11px] text-[#E07575] truncate" title={error}>
           操作失败: {error}
         </div>
       )}
       <div className="flex-1" data-tauri-drag-region />
-      <div className="px-4 pb-2.5 text-center text-[10px] text-white/25">
+      <div className="px-4 pb-2.5 text-center text-[10.5px] text-white/25">
         提醒会一直显示,直到你处理它
       </div>
     </div>

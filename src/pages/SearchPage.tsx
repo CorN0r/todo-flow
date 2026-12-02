@@ -9,6 +9,8 @@ import { TaskList } from '../components/tasks/TaskList';
 import { EmptyState } from '../components/shared/EmptyState';
 import { LoadingSkeleton } from '../components/shared/LoadingSkeleton';
 import { Portal } from '../components/shared/Portal';
+import { PageChrome, PageScrollViewport } from '../components/layout/PageShell';
+import { useScrollShadow } from '../hooks/useScrollState';
 import { priorityLabels } from '../lib/priority';
 import { cn } from '../lib/cn';
 import type { Task } from '../types/task';
@@ -146,6 +148,8 @@ export function SearchPage() {
     setHasSearched(false);
   };
 
+  const { scrollRef, scrolled, onScroll } = useScrollShadow();
+
   const hasActiveFilters =
     filters.tagId !== null ||
     filters.completion !== 'all' ||
@@ -155,27 +159,27 @@ export function SearchPage() {
     filters.myDay;
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0">
-        <div className="flex items-center gap-3 mb-4">
-          <h1 className="text-[20px] font-bold text-[#111827] dark:text-white">高级搜索</h1>
+    <div className="flex flex-col h-full overflow-hidden">
+      <PageChrome scrolled={scrolled} maxWidthClass="max-w-[920px]" className="pb-3">
+        <div className="mb-4">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--ink-primary)]">高级搜索</h1>
         </div>
 
-        {/* Filter panel */}
-        <div className="rounded-[10px] bg-white dark:bg-[#1e1e32] border border-[#F3F4F6] dark:border-white/[0.06] p-4 mb-4 space-y-3">
+        {/* Unboxed editorial search + flat filter bar */}
+        <div className="mb-3 space-y-3">
           {/* Row 1: Search keyword */}
-          <div className="flex items-center gap-3 p-3 rounded-xl bg-[#F9FAFB] dark:bg-white/[0.03] border border-[#F3F4F6] dark:border-white/[0.07] transition-colors focus-within:border-[#7C72F6] dark:focus-within:border-[#7C72F6]/60">
-            <Search size={16} className="text-[#9CA3AF] flex-shrink-0" />
+          <div className="flex items-center gap-3 py-2.5 border-b border-[var(--line-subtle)] focus-within:border-[var(--ink-primary)] transition-colors">
+            <Search size={17} className="text-[var(--ink-tertiary)] flex-shrink-0" />
             <input
               ref={inputRef}
               value={filters.query}
               onChange={(e) => setFilter('query', e.target.value)}
               placeholder="搜索任务标题或描述..."
-              className="flex-1 bg-transparent text-[14px] outline-none placeholder:text-[#9CA3AF]"
+              className="flex-1 bg-transparent text-[15px] text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)]"
             />
             {filters.query && (
-              <button onClick={() => setFilter('query', '')} className="p-1 rounded-md hover:bg-[#E5E7EB] dark:hover:bg-white/[0.06] transition-colors">
-                <X size={14} className="text-[#9CA3AF]" />
+              <button onClick={() => setFilter('query', '')} className="p-1 rounded-md hover:bg-[var(--surface-hover)] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors">
+                <X size={14} />
               </button>
             )}
           </div>
@@ -188,33 +192,33 @@ export function SearchPage() {
                 ref={tagBtnRef}
                 onClick={() => {
                   const rect = tagBtnRef.current?.getBoundingClientRect();
-                  setTagDropdownPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
+                  setTagDropdownPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
                   setTagDropdownOpen(!tagDropdownOpen);
                   setPriorityDropdownOpen(false);
                 }}
                 className={cn(
-                  'h-[30px] inline-flex items-center gap-1.5 px-[10px] rounded-md border text-[12px] font-medium transition-colors',
+                  'h-[30px] inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-[12px] font-medium transition-colors',
                   filters.tagId
-                    ? 'bg-[#7C72F6]/[0.08] border-[#7C72F6]/30 text-[#7C72F6]'
-                    : 'bg-white dark:bg-[#1e1e32] border-[#E5E7EB] dark:border-white/[0.07] text-[#374151] dark:text-white/80 hover:bg-[#F9FAFB] dark:hover:bg-white/[0.06]'
+                    ? 'bg-[var(--surface-active)] border-[var(--line-strong)] text-[var(--ink-primary)]'
+                    : 'bg-[var(--surface-elevated)] border-[var(--line-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
                 )}
               >
-                <Filter size={12} />
+                <Filter size={11} />
                 {selectedTagName || '标签'}
-                <ChevronDown size={10} />
+                <ChevronDown size={11} />
               </button>
               {tagDropdownOpen && (
                 <Portal>
                   <div className="fixed inset-0 z-40" onClick={() => setTagDropdownOpen(false)} />
                   <div
-                    className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[180px] max-h-[260px] overflow-y-auto"
+                    className="fixed z-50 popover-surface border border-[var(--line-subtle)] rounded-xl shadow-[var(--popover-shadow)] py-1 min-w-[180px] max-h-[260px] overflow-y-auto scroll-popover"
                     style={tagDropdownPos ?? { top: 0, left: 0 }}
                   >
                     <button
                       onClick={() => { setFilter('tagId', null); setTagDropdownOpen(false); }}
                       className={cn(
                         'block w-full text-left px-3 py-2 text-[13px] transition-colors',
-                        !filters.tagId ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6] font-medium' : 'text-[#111827] dark:text-white/90 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]'
+                        !filters.tagId ? 'bg-[var(--surface-active)] text-[var(--ink-primary)] font-medium' : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]',
                       )}
                     >
                       全部标签
@@ -225,11 +229,11 @@ export function SearchPage() {
                         onClick={() => { setFilter('tagId', t.id); setTagDropdownOpen(false); }}
                         className={cn(
                           'block w-full text-left px-3 py-2 text-[13px] transition-colors',
-                          filters.tagId === t.id ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6] font-medium' : 'text-[#111827] dark:text-white/90 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]'
+                          filters.tagId === t.id ? 'bg-[var(--surface-active)] text-[var(--ink-primary)] font-medium' : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]',
                         )}
                       >
                         <span className="inline-flex items-center gap-2">
-                          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: t.color }} />
+                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: t.color }} />
                           {t.name.replace(/ /g, '')}
                         </span>
                       </button>
@@ -240,7 +244,7 @@ export function SearchPage() {
             </div>
 
             {/* Completion filter */}
-            <div className="flex items-center rounded-md border border-[#E5E7EB] dark:border-white/[0.07] overflow-hidden">
+            <div className="flex items-center rounded-lg bg-[var(--surface-recessed)] p-0.5">
               {([
                 ['all', '全部'],
                 ['incomplete', '未完成'],
@@ -250,10 +254,10 @@ export function SearchPage() {
                   key={val}
                   onClick={() => setFilter('completion', val)}
                   className={cn(
-                    'h-[30px] px-[10px] text-[12px] font-medium transition-colors border-r border-[#E5E7EB] dark:border-white/[0.07] last:border-r-0',
+                    'h-[26px] px-2.5 rounded-md text-[12px] font-medium transition-colors',
                     filters.completion === val
-                      ? 'bg-[#7C72F6] text-white'
-                      : 'bg-white dark:bg-[#1e1e32] text-[#374151] dark:text-white/80 hover:bg-[#F9FAFB] dark:hover:bg-white/[0.06]'
+                      ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-xs'
+                      : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)]',
                   )}
                 >
                   {label}
@@ -267,26 +271,26 @@ export function SearchPage() {
                 ref={priorityBtnRef}
                 onClick={() => {
                   const rect = priorityBtnRef.current?.getBoundingClientRect();
-                  setPriorityDropdownPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
+                  setPriorityDropdownPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
                   setPriorityDropdownOpen(!priorityDropdownOpen);
                   setTagDropdownOpen(false);
                 }}
                 className={cn(
-                  'h-[30px] inline-flex items-center gap-1.5 px-[10px] rounded-md border text-[12px] font-medium transition-colors',
+                  'h-[30px] inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-[12px] font-medium transition-colors',
                   filters.priority !== null
-                    ? 'bg-[#7C72F6]/[0.08] border-[#7C72F6]/30 text-[#7C72F6]'
-                    : 'bg-white dark:bg-[#1e1e32] border-[#E5E7EB] dark:border-white/[0.07] text-[#374151] dark:text-white/80 hover:bg-[#F9FAFB] dark:hover:bg-white/[0.06]'
+                    ? 'bg-[var(--surface-active)] border-[var(--line-strong)] text-[var(--ink-primary)]'
+                    : 'bg-[var(--surface-elevated)] border-[var(--line-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
                 )}
               >
-                <Filter size={12} />
+                <Filter size={11} />
                 {filters.priority !== null ? priorityLabels[filters.priority] : '优先级'}
-                <ChevronDown size={10} />
+                <ChevronDown size={11} />
               </button>
               {priorityDropdownOpen && (
                 <Portal>
                   <div className="fixed inset-0 z-40" onClick={() => setPriorityDropdownOpen(false)} />
                   <div
-                    className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[140px]"
+                    className="fixed z-50 popover-surface border border-[var(--line-subtle)] rounded-xl shadow-[var(--popover-shadow)] py-1 min-w-[140px]"
                     style={priorityDropdownPos ?? { top: 0, left: 0 }}
                   >
                     {PRIORITY_OPTIONS.map((opt) => (
@@ -295,7 +299,7 @@ export function SearchPage() {
                         onClick={() => { setFilter('priority', opt.value); setPriorityDropdownOpen(false); }}
                         className={cn(
                           'block w-full text-left px-3 py-2 text-[13px] transition-colors',
-                          filters.priority === opt.value ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6] font-medium' : 'text-[#111827] dark:text-white/90 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]'
+                          filters.priority === opt.value ? 'bg-[var(--surface-active)] text-[var(--ink-primary)] font-medium' : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]',
                         )}
                       >
                         {opt.label}
@@ -313,21 +317,21 @@ export function SearchPage() {
                 value={filters.dateFrom}
                 onChange={(e) => setFilter('dateFrom', e.target.value)}
                 className={cn(
-                  'h-[30px] w-[130px] px-[10px] rounded-md border text-[12px] outline-none transition-colors focus:border-[#7C72F6]',
-                  'bg-white dark:bg-[#1e1e32] border-[#E5E7EB] dark:border-white/[0.07] text-[#374151] dark:text-white/80',
-                  '[color-scheme:light] dark:[color-scheme:dark]'
+                  'h-[30px] w-[130px] px-2.5 rounded-lg border text-[12px] outline-none transition-colors focus:border-[var(--line-strong)] tabular-nums',
+                  'bg-[var(--surface-elevated)] border-[var(--line-hairline)] text-[var(--ink-secondary)]',
+                  '[color-scheme:light] dark:[color-scheme:dark]',
                 )}
                 placeholder="开始日期"
               />
-              <span className="text-[12px] text-[#9CA3AF]">—</span>
+              <span className="text-[12px] text-[var(--ink-muted)]">—</span>
               <input
                 type="date"
                 value={filters.dateTo}
                 onChange={(e) => setFilter('dateTo', e.target.value)}
                 className={cn(
-                  'h-[30px] w-[130px] px-[10px] rounded-md border text-[12px] outline-none transition-colors focus:border-[#7C72F6]',
-                  'bg-white dark:bg-[#1e1e32] border-[#E5E7EB] dark:border-white/[0.07] text-[#374151] dark:text-white/80',
-                  '[color-scheme:light] dark:[color-scheme:dark]'
+                  'h-[30px] w-[130px] px-2.5 rounded-lg border text-[12px] outline-none transition-colors focus:border-[var(--line-strong)] tabular-nums',
+                  'bg-[var(--surface-elevated)] border-[var(--line-hairline)] text-[var(--ink-secondary)]',
+                  '[color-scheme:light] dark:[color-scheme:dark]',
                 )}
                 placeholder="结束日期"
               />
@@ -337,10 +341,10 @@ export function SearchPage() {
             <button
               onClick={() => setFilter('myDay', !filters.myDay)}
               className={cn(
-                'h-[30px] inline-flex items-center gap-1.5 px-[10px] rounded-md border text-[12px] font-medium transition-colors',
+                'h-[30px] inline-flex items-center gap-1.5 px-2.5 rounded-lg border text-[12px] font-medium transition-colors',
                 filters.myDay
-                  ? 'bg-[#7C72F6]/[0.08] border-[#7C72F6]/30 text-[#7C72F6]'
-                  : 'bg-white dark:bg-[#1e1e32] border-[#E5E7EB] dark:border-white/[0.07] text-[#374151] dark:text-white/80 hover:bg-[#F9FAFB] dark:hover:bg-white/[0.06]'
+                  ? 'bg-[var(--surface-active)] border-[var(--line-strong)] text-[var(--ink-primary)]'
+                  : 'bg-[var(--surface-elevated)] border-[var(--line-hairline)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
               )}
             >
               我的一天
@@ -350,7 +354,7 @@ export function SearchPage() {
             {hasActiveFilters && (
               <button
                 onClick={resetFilters}
-                className="h-[30px] inline-flex items-center gap-1 px-[10px] rounded-md text-[12px] font-medium text-[#9CA3AF] hover:text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors"
+                className="h-[30px] inline-flex items-center gap-1 px-2.5 rounded-lg text-[12px] font-medium text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors"
               >
                 <RotateCcw size={12} />
                 重置
@@ -361,36 +365,39 @@ export function SearchPage() {
 
         {/* Results summary */}
         {hasSearched && !loading && (
-          <p className="text-[12px] text-[#6B7280] mb-3">
-            {filters.query || hasActiveFilters ? (
-              <>找到 {results.length} 条结果</>
-            ) : null}
+          <p className="text-[12px] text-[var(--ink-tertiary)] tabular-nums">
+            {filters.query || hasActiveFilters ? <>找到 {results.length} 条结果</> : null}
           </p>
         )}
-      </div>
+      </PageChrome>
 
-      {/* Results */}
-      <div className="flex-1 min-h-0 overflow-y-auto pb-6">
+      {/* Results: edge-anchored full-width viewport, cards centered inside */}
+      <PageScrollViewport
+        scrollRef={scrollRef}
+        onScroll={onScroll}
+        maxWidthClass="max-w-[920px]"
+        className="pt-2 pb-8"
+      >
         {loading ? (
           <LoadingSkeleton count={5} />
         ) : hasSearched && results.length > 0 ? (
           <TaskList tasks={results} />
         ) : hasSearched && (filters.query || hasActiveFilters) ? (
           <EmptyState
-            icon={<Search size={40} />}
+            icon={<Search size={36} />}
             title="未找到匹配任务"
             description="尝试调整筛选条件或更换关键词"
           />
         ) : !hasSearched ? (
           <div className="max-w-2xl mx-auto pt-8">
             <EmptyState
-              icon={<Search size={40} />}
+              icon={<Search size={36} />}
               title="高级搜索"
               description="使用上方筛选条件搜索任务，支持按关键词、标签、优先级、日期范围等组合筛选"
             />
           </div>
         ) : null}
-      </div>
+      </PageScrollViewport>
     </div>
   );
 }

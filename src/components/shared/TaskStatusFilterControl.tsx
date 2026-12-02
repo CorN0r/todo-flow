@@ -7,6 +7,7 @@ import {
   type TaskStatusFilter,
 } from '../../lib/taskStatusFilter';
 import { Portal } from './Portal';
+import { cn } from '../../lib/cn';
 
 interface TaskStatusFilterControlProps {
   value: TaskStatusFilter;
@@ -38,24 +39,25 @@ export function TaskStatusFilterControl({ value, counts, onChange }: TaskStatusF
       return;
     }
     const rect = button.getBoundingClientRect();
-    setMenuPosition({ top: rect.bottom + 4, left: Math.max(8, rect.right - 180) });
+    setMenuPosition({ top: rect.bottom + 6, left: Math.max(8, rect.right - 180) });
     setOpenMenu(kind);
   };
 
   return (
     <>
-      <div className="hidden xl:flex items-center gap-1" aria-label={t('filter.statusMenu')}>
+      <div className="hidden xl:flex items-center gap-0.5" aria-label={t('filter.statusMenu')}>
         {PRIMARY_FILTERS.map((filter) => (
           <button
             key={filter}
             type="button"
             aria-pressed={value === filter}
             onClick={() => choose(filter)}
-            className={`h-[24px] inline-flex items-center px-2 rounded-full text-[12px] font-medium transition-colors ${
+            className={cn(
+              'h-[26px] inline-flex items-center px-2 rounded-md text-[12px] tabular-nums transition-colors duration-150',
               value === filter
-                ? 'bg-[#7C72F6] text-white'
-                : 'bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] dark:text-white/60 hover:bg-[#E5E7EB] dark:hover:bg-white/[0.1]'
-            }`}
+                ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
+                : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+            )}
           >
             {labelWithCount(filter)}
           </button>
@@ -67,11 +69,12 @@ export function TaskStatusFilterControl({ value, counts, onChange }: TaskStatusF
           aria-expanded={openMenu === 'secondary'}
           aria-pressed={!!selectedSecondary}
           onClick={(event) => toggleMenu('secondary', event.currentTarget)}
-          className={`h-[24px] inline-flex items-center gap-1 px-2 rounded-full text-[12px] font-medium transition-colors ${
+          className={cn(
+            'h-[26px] inline-flex items-center gap-1 px-2 rounded-md text-[12px] tabular-nums transition-colors duration-150',
             selectedSecondary
-              ? 'bg-[#7C72F6] text-white'
-              : 'bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] dark:text-white/60 hover:bg-[#E5E7EB] dark:hover:bg-white/[0.1]'
-          }`}
+              ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
+              : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+          )}
         >
           <ListFilter size={12} aria-hidden />
           {selectedSecondary ? labelWithCount(selectedSecondary) : t('filter.moreStatuses')}
@@ -84,9 +87,9 @@ export function TaskStatusFilterControl({ value, counts, onChange }: TaskStatusF
         aria-haspopup="menu"
         aria-expanded={openMenu === 'compact'}
         onClick={(event) => toggleMenu('compact', event.currentTarget)}
-        className="xl:hidden h-[30px] inline-flex items-center gap-1.5 px-[10px] rounded-md bg-white dark:bg-[#1e1e32] border border-[#E5E7EB] dark:border-white/[0.07] text-[12px] font-medium text-[#374151] dark:text-white/80 hover:bg-[#F9FAFB] dark:hover:bg-white/[0.06] transition-colors"
+        className="xl:hidden h-[28px] inline-flex items-center gap-1.5 px-2.5 rounded-md text-[12px] font-medium tabular-nums text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-150"
       >
-        <ListFilter size={13} aria-hidden className="text-[#6B7280]" />
+        <ListFilter size={13} aria-hidden className="text-[var(--ink-tertiary)]" />
         {labelWithCount(value)}
       </button>
 
@@ -96,7 +99,7 @@ export function TaskStatusFilterControl({ value, counts, onChange }: TaskStatusF
           <div
             role="menu"
             aria-label={t('filter.statusMenu')}
-            className="fixed z-50 min-w-[180px] rounded-lg popover-surface border p-1 shadow-xl"
+            className="fixed z-50 min-w-[180px] rounded-xl popover-surface border p-1"
             style={menuPosition}
           >
             {menuOptions.map((filter) => (
@@ -106,16 +109,17 @@ export function TaskStatusFilterControl({ value, counts, onChange }: TaskStatusF
                 role="menuitemradio"
                 aria-checked={value === filter}
                 onClick={() => choose(filter)}
-                className={`flex min-h-9 w-full items-center justify-between gap-4 rounded-md px-3 text-left text-[13px] transition-colors ${
+                className={cn(
+                  'flex min-h-8 w-full items-center justify-between gap-4 rounded-lg px-2.5 text-left text-[13px] transition-colors duration-150',
                   value === filter
-                    ? 'bg-[#7C72F6]/10 text-[#7C72F6] font-medium'
-                    : 'text-[#374151] dark:text-white/80 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06]'
-                }`}
+                    ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                )}
               >
                 <span>{label(filter)}</span>
-                <span className="flex items-center gap-2 tabular-nums text-[#9CA3AF]">
+                <span className="flex items-center gap-2 tabular-nums text-[12px] text-[var(--ink-tertiary)]">
                   {counts[filter]}
-                  {value === filter && <Check size={13} aria-hidden className="text-[#7C72F6]" />}
+                  {value === filter && <Check size={13} aria-hidden className="text-[var(--ink-primary)]" />}
                 </span>
               </button>
             ))}

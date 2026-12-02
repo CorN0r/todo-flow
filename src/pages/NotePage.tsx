@@ -30,30 +30,30 @@ interface MenuSkin {
 
 const MENU_SKINS: Record<NoteStyle, MenuSkin> = {
   glass: {
-    menuClass: 'border border-[rgba(255,255,255,0.1)] shadow-[0_12px_32px_rgba(0,0,0,0.4)]',
+    menuClass: 'border border-[rgba(255,255,255,0.10)] shadow-[0_12px_32px_rgba(0,0,0,0.45)]',
     menuStyle: {
-      background: 'rgba(24,24,38,0.88)',
+      background: 'rgba(18,22,29,0.92)',
       backdropFilter: 'blur(20px)',
       WebkitBackdropFilter: 'blur(20px)',
     },
-    itemClass: 'text-[rgba(255,255,255,0.88)] hover:bg-[rgba(255,255,255,0.1)]',
-    dangerClass: 'text-[#FF8A80] hover:bg-[rgba(239,68,68,0.15)]',
+    itemClass: 'text-[rgba(237,240,245,0.9)] hover:bg-[rgba(255,255,255,0.08)]',
+    dangerClass: 'text-[#E07575] hover:bg-[rgba(220,95,95,0.14)]',
     dividerClass: 'border-[rgba(255,255,255,0.08)]',
-    checkClass: 'text-[#A5A0FF]',
+    checkClass: 'text-[#EDF0F5]',
   },
   paper: {
-    menuClass: 'bg-[#FFF6D9] border border-[rgba(93,78,55,0.15)] shadow-xl',
-    itemClass: 'text-[#5D4E37] hover:bg-[rgba(93,78,55,0.08)]',
-    dangerClass: 'text-[#EF4444] hover:bg-[rgba(93,78,55,0.08)]',
+    menuClass: 'bg-[#FAF1D4] border border-[rgba(93,78,55,0.14)] shadow-xl',
+    itemClass: 'text-[#524431] hover:bg-[rgba(93,78,55,0.07)]',
+    dangerClass: 'text-[#B83B3B] hover:bg-[rgba(93,78,55,0.07)]',
     dividerClass: 'border-[rgba(93,78,55,0.12)]',
-    checkClass: 'text-[#F97316]',
+    checkClass: 'text-[#B85A2A]',
   },
   minimal: {
-    menuClass: 'bg-white border border-[#E8E8ED] shadow-xl',
-    itemClass: 'text-[#1D1D1F] hover:bg-[#F3F4F6]',
-    dangerClass: 'text-[#EF4444] hover:bg-red-50',
-    dividerClass: 'border-[#F3F4F6]',
-    checkClass: 'text-[#7C72F6]',
+    menuClass: 'bg-[#FFFFFF] border border-[#E5E4E0] shadow-xl',
+    itemClass: 'text-[#141413] hover:bg-[#F3F2EE]',
+    dangerClass: 'text-[#B83B3B] hover:bg-[#FDF2F2]',
+    dividerClass: 'border-[#ECECE8]',
+    checkClass: 'text-[#18181B]',
   },
 };
 

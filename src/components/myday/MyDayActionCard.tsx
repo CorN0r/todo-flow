@@ -4,12 +4,12 @@ import type { DraftMyDayAction } from '../../stores/myDayPlanStore';
 import { cn } from '../../lib/cn';
 
 // 文字只分两档,与 MyDayAiPanel 一致(次要的一档在各主题下对比度也不低于 4.5:1)
-const TEXT_MAIN = 'text-[#111827] dark:text-white/90';
-const TEXT_SECONDARY = 'text-[#374151] dark:text-white/80';
-const CHIP_SELECTED = 'bg-[#E5E7EB] dark:bg-white/10 text-[#111827] dark:text-white/90 font-medium';
-// 这组按钮平时待在宽度为 0 的容器里,必须不收缩、不换行:否则文字会竖着排开,把标题行从 20px 撑到 54px
-const QUIET_BUTTON = 'inline-flex shrink-0 whitespace-nowrap items-center gap-0.5 text-[11px] px-1.5 py-px rounded-full border border-[#E5E7EB] dark:border-white/10 text-[#374151] dark:text-white/80 hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08] disabled:opacity-40';
-const FIELD = 'mt-0.5 w-full rounded-lg border border-[#E5E7EB] dark:border-white/10 bg-white dark:bg-white/[0.02] px-2 py-1 text-[12px] resize-none focus:outline-none focus:border-[#7C72F6]';
+const TEXT_MAIN = 'text-[var(--ink-primary)]';
+const TEXT_SECONDARY = 'text-[var(--ink-secondary)]';
+const CHIP_SELECTED = 'bg-[var(--surface-active)] text-[var(--ink-primary)] font-medium';
+// 这组按钮平时待在宽度为 0 的容器里,必须不收缩、不换行
+const QUIET_BUTTON = 'inline-flex shrink-0 whitespace-nowrap items-center gap-0.5 text-[11px] px-1.5 py-px rounded-md border border-[var(--line-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] disabled:opacity-40 transition-colors';
+const FIELD = 'mt-0.5 w-full rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] px-2 py-1 text-[12px] resize-none focus:outline-none focus:border-[var(--line-strong)] transition-colors';
 // 换序和「换一件」平时不占宽度:鼠标悬停或键盘聚焦到这张卡时才在标题行末尾展开
 const ACTIONS_HIDDEN =
   'w-0 opacity-0 overflow-hidden group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100 group-focus-within:w-auto group-focus-within:overflow-visible group-focus-within:opacity-100';
@@ -56,7 +56,7 @@ export function MyDayActionCard({
           checked={draft.selected}
           onChange={onToggleSelected}
           disabled={busy}
-          className="w-3.5 h-3.5 accent-[#7C72F6] shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          className="w-3.5 h-3.5 accent-[var(--action-primary)] shrink-0 cursor-pointer disabled:cursor-not-allowed"
           aria-label={draft.selected ? '取消采纳这一项' : '采纳这一项'}
         />
         <span className={cn('shrink-0 w-3 text-right text-[11px] tabular-nums', TEXT_SECONDARY)}>{index + 1}</span>
@@ -108,7 +108,7 @@ export function MyDayActionCard({
             disabled={busy}
             title="排除该任务并换一件"
             tabIndex={actionsVisible ? 0 : -1}
-            className={cn(QUIET_BUTTON, 'hover:border-[#EF4444]/40 hover:bg-[#EF4444]/10')}
+            className={cn(QUIET_BUTTON, 'hover:border-[var(--signal-danger)]/40 hover:bg-[var(--signal-danger-soft)] hover:text-[var(--signal-danger)]')}
           >
             <RefreshCw size={10} />换一件
           </button>
@@ -122,7 +122,7 @@ export function MyDayActionCard({
         title="点击查看理由并修改下一步、停止标准"
         data-testid="my-day-card-toggle"
         className={cn(
-          'block w-full rounded-md py-0.5 pl-[42px] pr-2 text-left text-[12px] leading-relaxed transition-colors hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04]',
+          'block w-full rounded-md py-0.5 pl-[42px] pr-2 text-left text-[12px] leading-relaxed transition-colors hover:bg-[var(--surface-hover)]',
           TEXT_SECONDARY,
         )}
       >
@@ -135,7 +135,7 @@ export function MyDayActionCard({
       </button>
       {editing && (
         <div
-          className="mt-1 space-y-1.5 rounded-lg border border-[#E5E7EB] dark:border-white/[0.08] bg-white dark:bg-white/[0.04] p-2.5"
+          className="mt-1 space-y-1.5 rounded-lg border border-[var(--line-hairline)] bg-[var(--surface-elevated)] p-2.5"
           data-testid="my-day-card-editor"
         >
           <p className={cn('text-[12px] leading-relaxed text-pretty', TEXT_SECONDARY)}>

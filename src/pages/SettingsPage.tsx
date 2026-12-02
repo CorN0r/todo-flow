@@ -19,6 +19,8 @@ import { PomodoroSettingsPanel } from '../components/settings/PomodoroSettingsPa
 import { ShortcutSettingsPanel } from '../components/settings/ShortcutSettingsPanel';
 import { DataSettingsPanel } from '../components/settings/DataSettingsPanel';
 import { AboutSettingsPanel } from '../components/settings/AboutSettingsPanel';
+import { PageChrome } from '../components/layout/PageShell';
+import { useScrollShadow } from '../hooks/useScrollState';
 
 export type SettingsSectionId =
   | 'general'
@@ -105,9 +107,9 @@ const ALL_NAV_ITEMS: SettingsNavItem[] = NAV_CLUSTERS.flatMap((c) => c.items);
 const VALID_SECTIONS = new Set<SettingsSectionId>(ALL_NAV_ITEMS.map((i) => i.id));
 
 const ACTIVE_TAB =
-  'bg-[rgba(124,114,246,0.1)] sidebar-selected font-medium dark:bg-[rgba(124,114,246,0.125)] dark:text-white';
+  'bg-[var(--surface-active)] sidebar-selected font-medium text-[var(--ink-primary)]';
 const INACTIVE_TAB =
-  'text-[#374151] hover:bg-[#F3F4F6] hover:text-[#111827] dark:text-[#C4C4CC] dark:hover:bg-white/[0.04] dark:hover:text-white';
+  'text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]';
 
 export function SettingsPage({ initialSection }: { initialSection?: SettingsSectionId }) {
   const [searchParams] = useSearchParams();
@@ -116,104 +118,121 @@ export function SettingsPage({ initialSection }: { initialSection?: SettingsSect
     initialSection ?? (queryTab && VALID_SECTIONS.has(queryTab) ? queryTab : 'general');
 
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(resolvedInitial);
+  const { scrollRef, scrolled, onScroll, resetScroll } = useScrollShadow();
   const currentMeta = ALL_NAV_ITEMS.find((item) => item.id === activeSection) ?? ALL_NAV_ITEMS[0];
   const CurrentIcon = currentMeta.icon;
 
+  const selectSection = (id: SettingsSectionId) => {
+    setActiveSection(id);
+    resetScroll();
+  };
+
   return (
-    <div className="max-w-[920px] pb-12">
-      {/* Page Title */}
-      <div className="mb-6">
-        <h3 className="text-[20px] font-bold text-[#111827] dark:text-white">设置</h3>
-        <p className="text-[12.5px] text-[#6B7280] dark:text-[#9CA3AF] mt-1">
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Fixed Page Title */}
+      <PageChrome maxWidthClass="max-w-[920px]" className="pb-5">
+        <h3 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--ink-primary)]">设置</h3>
+        <p className="text-[12.5px] text-[var(--ink-tertiary)] mt-1">
           按类别管理外观、桌面组件、效率工具、AI 模型与本地数据
         </p>
-      </div>
+      </PageChrome>
 
-      {/* Responsive two-column layout */}
-      <div className="flex flex-col md:flex-row md:items-start gap-6 md:gap-8">
-        {/* Single responsive navigation rail (horizontal pills on narrow viewports, sticky rail on desktop) */}
-        <nav
-          aria-label="设置导航"
-          className="flex flex-col md:w-[196px] md:shrink-0 md:sticky md:top-0 gap-4"
-        >
-          <div
-            role="tablist"
-            aria-label="设置分类"
-            className="flex md:flex-col items-center md:items-stretch gap-1.5 md:gap-4 overflow-x-auto md:overflow-visible pb-1 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0"
+      {/* Fixed-height responsive two-column Master-Detail layout */}
+      <div className="flex-1 min-h-0 overflow-hidden px-6 md:px-9">
+        <div className="h-full max-w-[920px] mx-auto w-full flex flex-col md:flex-row gap-4 md:gap-9 overflow-hidden">
+          {/* Single responsive navigation rail (horizontal hidden-scrollbar pills on <md, fixed vertical rail on md+) */}
+          <nav
+            aria-label="设置导航"
+            className="shrink-0 flex flex-col md:w-[196px] md:h-full md:overflow-y-auto scroll-panel gap-4 pb-1 md:pb-6"
           >
-            {NAV_CLUSTERS.map((cluster) => (
-              <div
-                key={cluster.clusterLabel}
-                className="flex md:flex-col items-center md:items-stretch gap-1.5 md:gap-1 shrink-0"
-              >
-                <div className="hidden md:block px-3 pb-1 text-[11px] font-semibold text-[#6B7280] dark:text-[#9CA3AF]">
-                  {cluster.clusterLabel}
-                </div>
-                {cluster.items.map((item) => {
-                  const Icon = item.icon;
-                  const selected = activeSection === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      id={`settings-tab-${item.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      aria-controls={`settings-panel-${item.id}`}
-                      onClick={() => setActiveSection(item.id)}
-                      className={cn(
-                        'flex items-center gap-2 md:gap-2.5 px-3 py-1.5 md:py-0 md:h-[34px] md:w-full rounded-lg text-[12.5px] md:text-[13.5px] whitespace-nowrap transition-colors text-left shrink-0',
-                        selected ? ACTIVE_TAB : INACTIVE_TAB,
-                      )}
-                    >
-                      <Icon size={15} className="shrink-0 opacity-85" />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden md:block pt-3 border-t border-[#F3F4F6] dark:border-white/[0.06] px-3">
-            <button
-              type="button"
-              onClick={() => setActiveSection('about')}
-              className="text-[11px] text-[#9CA3AF] hover:text-[#7C72F6] transition-colors tabular-nums"
+            <div
+              role="tablist"
+              aria-label="设置分类"
+              className="flex md:flex-col items-center md:items-stretch gap-1.5 md:gap-5 overflow-x-auto md:overflow-visible scroll-hidden pb-1 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0"
             >
-              {APP_META.name} v{APP_META.fallbackVersion}
-            </button>
-          </div>
-        </nav>
-
-        {/* Right content area */}
-        <div
-          id={`settings-panel-${activeSection}`}
-          role="tabpanel"
-          aria-labelledby={`settings-tab-${activeSection}`}
-          className="flex-1 min-w-0 max-w-[640px]"
-        >
-          <div className="flex items-center gap-2.5 pb-3.5 mb-5 border-b border-[#F3F4F6] dark:border-white/[0.06]">
-            <div className="w-8 h-8 rounded-lg bg-[#7C72F6]/[0.10] text-[#7C72F6] flex items-center justify-center shrink-0">
-              <CurrentIcon size={16} />
+              {NAV_CLUSTERS.map((cluster) => (
+                <div
+                  key={cluster.clusterLabel}
+                  className="flex md:flex-col items-center md:items-stretch gap-1.5 md:gap-0.5 shrink-0"
+                >
+                  <div className="hidden md:block px-2.5 pb-1.5 text-[11px] font-medium tracking-[0.04em] text-[var(--ink-muted)]">
+                    {cluster.clusterLabel}
+                  </div>
+                  {cluster.items.map((item) => {
+                    const Icon = item.icon;
+                    const selected = activeSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        id={`settings-tab-${item.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        aria-controls={`settings-panel-${item.id}`}
+                        onClick={() => selectSection(item.id)}
+                        className={cn(
+                          'flex items-center gap-2 md:gap-2.5 px-2.5 py-1.5 md:py-0 md:h-[32px] md:w-full rounded-lg text-[12.5px] md:text-[13px] whitespace-nowrap transition-colors text-left shrink-0',
+                          selected ? ACTIVE_TAB : INACTIVE_TAB,
+                        )}
+                      >
+                        <Icon size={14} className="shrink-0 opacity-75" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
-            <div className="min-w-0">
-              <h4 className="text-[15px] font-semibold text-[#111827] dark:text-white leading-tight">
-                {currentMeta.label}
-              </h4>
-              <p className="text-[12px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 truncate">
-                {currentMeta.summary}
-              </p>
+
+            <div className="hidden md:block pt-3 border-t border-[var(--line-hairline)] px-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => selectSection('about')}
+                className="text-[11px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] transition-colors tabular-nums"
+              >
+                {APP_META.name} v{APP_META.fallbackVersion}
+              </button>
+            </div>
+          </nav>
+
+          {/* Right content area: fixed section header + independent scroll viewport */}
+          <div
+            id={`settings-panel-${activeSection}`}
+            role="tabpanel"
+            aria-labelledby={`settings-tab-${activeSection}`}
+            className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden"
+          >
+            <div
+              data-scrolled={scrolled ? 'true' : undefined}
+              className="shrink-0 flex items-start gap-2.5 pb-4 border-b border-[var(--line-hairline)] scroll-header-divider"
+            >
+              <CurrentIcon size={16} className="text-[var(--ink-tertiary)] mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <h4 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)] leading-tight">
+                  {currentMeta.label}
+                </h4>
+                <p className="text-[12px] text-[var(--ink-tertiary)] mt-1 truncate">
+                  {currentMeta.summary}
+                </p>
+              </div>
+            </div>
+
+            <div
+              ref={scrollRef}
+              onScroll={onScroll}
+              className="flex-1 min-h-0 overflow-y-auto scroll-page pt-5 pb-12 pr-2"
+            >
+              <div className="max-w-[640px]">
+                {activeSection === 'general' && <GeneralSettingsPanel />}
+                {activeSection === 'desktop' && <DesktopWidgetSettingsPanel />}
+                {activeSection === 'focus' && <PomodoroSettingsPanel />}
+                {activeSection === 'shortcuts' && <ShortcutSettingsPanel />}
+                {activeSection === 'ai' && <AiModelSettings />}
+                {activeSection === 'data' && <DataSettingsPanel />}
+                {activeSection === 'about' && <AboutSettingsPanel />}
+              </div>
             </div>
           </div>
-
-          {activeSection === 'general' && <GeneralSettingsPanel />}
-          {activeSection === 'desktop' && <DesktopWidgetSettingsPanel />}
-          {activeSection === 'focus' && <PomodoroSettingsPanel />}
-          {activeSection === 'shortcuts' && <ShortcutSettingsPanel />}
-          {activeSection === 'ai' && <AiModelSettings />}
-          {activeSection === 'data' && <DataSettingsPanel />}
-          {activeSection === 'about' && <AboutSettingsPanel />}
         </div>
       </div>
     </div>

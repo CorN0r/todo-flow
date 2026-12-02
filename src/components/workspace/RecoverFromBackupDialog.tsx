@@ -21,9 +21,9 @@ type Stage =
   | { kind: 'loading'; source: string }
   | { kind: 'preview'; source: string; preview: BackupPreview };
 
-const INPUT_CLS = 'h-4 w-4 rounded border-[#D1D5DB] dark:border-white/[0.2] accent-[#7C72F6] cursor-pointer';
-const PRIMARY_CLS = 'h-8 px-3 rounded-lg bg-[#7C72F6] text-white text-[13px] font-medium hover:bg-[#6C63E0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
-const SECONDARY_CLS = 'h-8 px-3 rounded-lg text-[13px] text-[#374151] dark:text-[#C4C4CC] border border-[#E5E7EB] dark:border-white/[0.07] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors';
+const INPUT_CLS = 'h-4 w-4 rounded border-[var(--line-strong)] accent-[var(--action-primary)] cursor-pointer';
+const PRIMARY_CLS = 'h-8 px-3 rounded-lg bg-[var(--action-primary)] text-[var(--action-primary-ink)] text-[13px] font-medium hover:bg-[var(--action-primary-hover)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors pressable';
+const SECONDARY_CLS = 'h-8 px-3 rounded-lg text-[13px] text-[var(--ink-secondary)] border border-[var(--line-subtle)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] transition-colors';
 
 /** 从备份找回:先预览、再勾选。默认只勾选当前库中没有的任务。 */
 export function RecoverFromBackupDialog({ open, onClose }: RecoverFromBackupDialogProps) {
@@ -112,17 +112,17 @@ function RecoverBody({ onClose }: { onClose: () => void }) {
     <Portal>
       <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="recover-dialog-title">
         <div
-          className={cn('absolute inset-0', isGlass ? 'bg-black/50 backdrop-blur-sm' : 'bg-black/40')}
+          className={cn('absolute inset-0 bg-[var(--scrim)]', isGlass && 'backdrop-blur-sm')}
           onClick={() => { if (!busy) onClose(); }}
         />
-        <div className={cn('relative w-full max-w-[560px] max-h-[85vh] flex flex-col rounded-2xl', dialogSurface(isGlass, 'shadow-2xl'))}>
+        <div className={cn('relative w-full max-w-[560px] max-h-[85vh] flex flex-col rounded-2xl', dialogSurface(isGlass, 'shadow-[var(--popover-shadow)]'))}>
           <div className="flex items-start gap-3 p-5 pb-4 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-[rgba(124,114,246,0.1)] flex items-center justify-center shrink-0">
-              <DatabaseBackup size={18} className="text-[#7C72F6]" />
+            <div className="w-8 h-8 rounded-lg bg-[var(--surface-recessed)] flex items-center justify-center shrink-0">
+              <DatabaseBackup size={16} className="text-[var(--ink-primary)]" />
             </div>
             <div className="flex-1 min-w-0">
-              <h3 id="recover-dialog-title" className="text-[16px] font-bold text-[#111827] dark:text-white">{t('recover.title')}</h3>
-              <p className="mt-1 text-[12px] leading-relaxed text-[#6B7280] dark:text-[#9CA3AF]">{t('recover.chooseHint')}</p>
+              <h3 id="recover-dialog-title" className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--ink-primary)]">{t('recover.title')}</h3>
+              <p className="mt-1 text-[12px] leading-relaxed text-[var(--ink-tertiary)]">{t('recover.chooseHint')}</p>
             </div>
             <button onClick={onClose} disabled={busy} aria-label={t('common.close')} className={SECONDARY_CLS}>✕</button>
           </div>
@@ -157,7 +157,7 @@ function RecoverBody({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
 
-              <ul className="mx-5 mb-3 flex-1 min-h-0 overflow-y-auto rounded-xl border border-[#E5E7EB] dark:border-white/[0.07]" aria-label={t('recover.title')}>
+              <ul className="mx-5 mb-3 flex-1 min-h-0 overflow-y-auto scroll-popover rounded-xl border border-[#E5E7EB] dark:border-white/[0.07]" aria-label={t('recover.title')}>
                 {roots.map((task) => (
                   <li key={task.id}>
                     {row(task, 0)}
@@ -215,8 +215,8 @@ function TaskRow({
   return (
     <label
       className={cn(
-        'flex items-start gap-2.5 px-3 py-2 border-b border-[#E5E7EB] dark:border-white/[0.07] last:border-b-0 cursor-pointer hover:bg-[#F9FAFB] dark:hover:bg-white/[0.03] transition-colors',
-        depth > 0 && 'bg-[#FAFAFC] dark:bg-black/[0.12]',
+        'flex items-start gap-2.5 px-3 py-2 border-b border-[var(--line-hairline)] last:border-b-0 cursor-pointer hover:bg-[var(--surface-hover)] transition-colors',
+        depth > 0 && 'bg-[var(--surface-recessed)]/45',
       )}
       style={{ paddingLeft: depth > 0 ? 36 : undefined }}
       data-testid="recover-task-row"
@@ -229,12 +229,12 @@ function TaskRow({
         aria-label={task.title}
       />
       <span className="flex-1 min-w-0">
-        <span className={cn('block text-[13px] leading-snug break-words', task.is_completed && 'line-through text-[#9CA3AF]', !task.is_completed && 'text-[#111827] dark:text-white/90')}>
+        <span className={cn('block text-[13px] leading-snug break-words', task.is_completed ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink-primary)]')}>
           {task.title}
         </span>
         <span className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-          {task.source === 'agent' && <Sparkles size={11} className="text-[#7C72F6]" aria-label="Agent" />}
-          <span className={task.exists_locally ? 'text-[#9CA3AF]' : 'text-[#7C72F6]'}>
+          {task.source === 'agent' && <Sparkles size={11} className="text-[var(--accent-ink)]" aria-label="Agent" />}
+          <span className={task.exists_locally ? 'text-[var(--ink-muted)]' : 'text-[var(--accent-ink)] font-medium'}>
             {task.exists_locally ? t('recover.exists') : t('recover.missing')}
           </span>
         </span>

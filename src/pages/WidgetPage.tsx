@@ -432,9 +432,12 @@ export function WidgetPage() {
     };
   }, []);
 
-  // 本会话内在悬浮窗勾选完成的任务,追加在列表底部划线展示;与刷新后的查询结果按 id 去重
-  const [locallyCompleted, setLocallyCompleted] = useState<Task[]>([]);
-  useEffect(() => { setLocallyCompleted([]); }, [activeTab]);
+  // 本会话内在悬浮窗勾选完成的任务,追加在列表底部划线展示;切 tab 时按 tab 键自动归零
+  const [locallyCompletedState, setLocallyCompletedState] = useState<{ tab: TabKey; items: Task[] }>({ tab: 'today', items: [] });
+  const locallyCompleted = useMemo(
+    () => (locallyCompletedState.tab === activeTab ? locallyCompletedState.items : []),
+    [locallyCompletedState, activeTab],
+  );
 
   const tasksList = useMemo(() => {
     const base = tasks || [];
@@ -519,10 +522,16 @@ export function WidgetPage() {
 
   const handleCheck = (task: Task) => {
     if (!task.is_completed) {
-      // 完成后列表查询(is_completed: false)会把它过滤掉,本地保留一份划线展示,切 tab 清空
-      setLocallyCompleted((prev) => [...prev, { ...task, is_completed: true }]);
+      // 完成后列表查询(is_completed: false)会把它过滤掉,本地保留一份划线展示,切 tab 自动清空
+      setLocallyCompletedState((prev) => ({
+        tab: activeTab,
+        items: [...(prev.tab === activeTab ? prev.items : []), { ...task, is_completed: true }],
+      }));
     } else {
-      setLocallyCompleted((prev) => prev.filter((t) => t.id !== task.id));
+      setLocallyCompletedState((prev) => ({
+        tab: activeTab,
+        items: (prev.tab === activeTab ? prev.items : []).filter((t) => t.id !== task.id),
+      }));
     }
     updateTaskMutation.mutate({ id: task.id, is_completed: !task.is_completed });
   };
@@ -539,11 +548,14 @@ export function WidgetPage() {
   };
 
   return (
-    <div className={cn(
-      'h-screen w-screen select-none flex flex-col',
-      sizeMode !== 'compact' && (resolvedTheme === 'dark' ? 'bg-[#1e1e32]' : 'bg-[#F6F6FA]'),
-      sizeMode === 'compact' && 'items-center justify-center',
-    )} onContextMenu={(e) => e.preventDefault()}
+    <div
+      className={cn(
+        'h-screen w-screen select-none flex flex-col',
+        sizeMode !== 'compact' && 'text-[var(--ink-primary)] border border-[var(--line-hairline)]',
+        sizeMode === 'compact' && 'items-center justify-center',
+      )}
+      style={sizeMode !== 'compact' ? { background: 'var(--surface-window)' } : undefined}
+      onContextMenu={(e) => e.preventDefault()}
       onMouseDown={(e) => {
         if (sizeMode === 'compact') return;
         const t = e.target as HTMLElement;
@@ -554,20 +566,18 @@ export function WidgetPage() {
       }}>
         {/* Header — hidden in compact mode */}
         {sizeMode !== 'compact' && (
-        <div className="flex items-center justify-between px-3.5 pt-3 pb-1 flex-shrink-0">
-          <div className="flex items-center gap-2 flex-1" data-tauri-drag-region="deep">
-            <div className="w-5 h-5 rounded-md flex items-center justify-center bg-violet-500/20">
-              <ListChecks size={12} className="text-violet-500" />
-            </div>
-            <span className={cn('text-[11px] font-semibold', resolvedTheme === 'dark' ? 'text-white/90' : 'text-[#111827]')}>TodoFlow</span>
+        <div className="flex items-center justify-between px-3.5 pt-3 pb-1.5 flex-shrink-0">
+          <div className="flex items-center gap-1.5 flex-1" data-tauri-drag-region="deep">
+            <ListChecks size={13} className="text-[var(--ink-tertiary)]" />
+            <span className="text-[11.5px] font-semibold tracking-[-0.01em] text-[var(--ink-primary)]">TodoFlow</span>
           </div>
           <button onClick={() => getRepositories().platform.showMainFromWidget()}
-            className={cn('w-5 h-5 rounded-full flex items-center justify-center text-[#6B7280] transition-colors flex-shrink-0', resolvedTheme === 'dark' ? 'hover:bg-white/10' : 'hover:bg-[#F3F4F6]')}
+            className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors flex-shrink-0"
             title="打开主界面">
             <ExternalLink size={11} />
           </button>
           <button onClick={collapseToBubble}
-            className={cn('w-5 h-5 rounded-full flex items-center justify-center text-[#6B7280] transition-colors flex-shrink-0 ml-1', resolvedTheme === 'dark' ? 'hover:bg-white/10' : 'hover:bg-[#F3F4F6]')}
+            className="w-6 h-6 rounded-md flex items-center justify-center text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors flex-shrink-0 ml-0.5"
             title="还原为气泡">
             <X size={11} />
           </button>
@@ -633,32 +643,27 @@ export function WidgetPage() {
           <>
             {/* Pomodoro bar */}
             {pomo && pomo.sessionStartTime && (
-              <div className={cn(
-                'mx-3 mt-2 px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-[11px] font-semibold',
-                resolvedTheme === 'dark' ? 'bg-white/[0.06]' : 'bg-[#F3F4F6]',
-              )}>
-                <span className={pomo.mode === 'focus' ? 'text-[#7C72F6]' : 'text-[#10B981]'}>
-                  {pomo.mode === 'focus' ? '🍅' : '☕'}
-                </span>
-                <span className={cn('tabular-nums', resolvedTheme === 'dark' ? 'text-white/90' : 'text-[#111827]')}>
+              <div className="mx-3 mt-1 mb-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--surface-recessed)] border border-[var(--line-hairline)] flex items-center gap-2 text-[11px] font-medium">
+                <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', pomo.mode === 'focus' ? 'bg-[var(--ink-primary)]' : 'bg-[var(--signal-success)]')} />
+                <span className="tabular-nums font-semibold text-[var(--ink-primary)]">
                   {String(pomo.minutes).padStart(2, '0')}:{String(pomo.seconds).padStart(2, '0')}
                 </span>
-                <span className="text-[#6B7280] truncate flex-1">{pomo.taskTitle || '专注中'}</span>
-                <span className="text-[10px] text-[#6B7280] tabular-nums">
-                  第 {Math.min(pomo.sessionsInCycle + 1, pomo.config.sessionsUntilLongBreak)}/{pomo.config.sessionsUntilLongBreak} 轮
+                <span className="text-[var(--ink-secondary)] truncate flex-1">{pomo.taskTitle || '专注中'}</span>
+                <span className="text-[10px] text-[var(--ink-muted)] tabular-nums">
+                  {Math.min(pomo.sessionsInCycle + 1, pomo.config.sessionsUntilLongBreak)}/{pomo.config.sessionsUntilLongBreak}
                 </span>
-                {!pomo.isRunning && <span className="text-[10px] text-amber-500">已暂停</span>}
+                {!pomo.isRunning && <span className="text-[10px] text-[var(--signal-warning)]">暂停</span>}
               </div>
             )}
             {/* Tabs */}
-            <div className="flex items-center gap-1 px-3 pb-1 flex-shrink-0">
+            <div className="flex items-center gap-1 px-3 pb-2 border-b border-[var(--line-hairline)] flex-shrink-0">
               {TABS.map((tab) => (
                 <button key={tab.key} onClick={() => setActiveTab(tab.key)}
                   className={cn(
-                    'px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors',
+                    'px-2 py-1 rounded-md text-[11px] font-medium transition-colors',
                     activeTab === tab.key
-                      ? (resolvedTheme === 'dark' ? 'bg-violet-500/20 text-violet-300' : 'bg-[#7C72F6]/15 text-[#7C72F6]')
-                      : (resolvedTheme === 'dark' ? 'text-zinc-500 hover:text-zinc-300 hover:bg-white/5' : 'text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6]'),
+                      ? 'bg-[var(--surface-active)] text-[var(--ink-primary)]'
+                      : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
                   )}>
                   {tab.label}
                 </button>
@@ -666,48 +671,47 @@ export function WidgetPage() {
             </div>
 
             {/* Task list */}
-            <div className="flex-1 min-h-0 px-3 overflow-y-auto pb-6">
+            <div className="flex-1 min-h-0 pl-3 pr-1 overflow-y-auto scroll-panel py-1">
               {isLoading ? (
                 <div className="h-full flex items-center justify-center">
-                  <div className={cn('w-4 h-4 border-2 rounded-full animate-spin border-t-transparent', resolvedTheme === 'dark' ? 'border-zinc-500' : 'border-[#D1D5DB]')} />
+                  <div className="w-4 h-4 border-[1.5px] rounded-full animate-spin border-[var(--line-strong)] border-t-transparent" />
                 </div>
               ) : isError ? (
                 <div className="h-full flex items-center justify-center">
-                  <p className="text-[11px] text-[#9CA3AF]">加载失败</p>
+                  <p className="text-[11px] text-[var(--ink-muted)]">加载失败</p>
                 </div>
               ) : tasksList.length === 0 ? (
                 <div className="h-full flex items-center justify-center">
-                  <p className="text-[11px] text-[#9CA3AF]">
-                    {activeTab === 'myday' ? '今天还没有安排' : activeTab === 'overdue' ? '没有逾期的任务 ✓' : activeTab === 'today' ? '今天没有待办事项' : '没有待办任务 ✓'}
+                  <p className="text-[11.5px] text-[var(--ink-muted)]">
+                    {activeTab === 'myday' ? '今天还没有安排' : activeTab === 'overdue' ? '没有逾期的任务' : activeTab === 'today' ? '今天没有待办事项' : '没有待办任务'}
                   </p>
                 </div>
               ) : (
-                <div className="space-y-0.5 pb-1">
+                <div className="divide-y divide-[var(--line-hairline)] pb-1">
                   {tasksList.map((task) => (
                     <div key={task.id}
                       className={cn(
-                        'flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs group transition-colors',
-                        resolvedTheme === 'dark' ? 'bg-white/5 hover:bg-white/[0.08]' : 'bg-white shadow-sm hover:bg-[#F9FAFB]',
-                        updateTaskMutation.isPending && updateTaskMutation.variables?.id === task.id && 'opacity-50',
+                        'flex items-center gap-2.5 px-1.5 py-2 rounded-md text-[12px] group transition-colors hover:bg-[var(--surface-hover)]',
+                        updateTaskMutation.isPending && updateTaskMutation.variables?.id === task.id && 'opacity-45',
                       )}>
                       <button
                         onClick={() => handleCheck(task)}
                         className={cn(
-                          'w-[15px] h-[15px] rounded-full border-[1.5px] flex items-center justify-center flex-shrink-0 transition-colors',
+                          'w-[15px] h-[15px] rounded-full border-[1.5px] flex items-center justify-center flex-shrink-0 transition-colors pressable',
                           task.is_completed
-                            ? 'bg-[#7C72F6] border-[#7C72F6] text-white'
-                            : (resolvedTheme === 'dark' ? 'border-zinc-600 hover:border-[#7C72F6]' : 'border-[#D1D5DB] hover:border-[#7C72F6]'),
+                            ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
+                            : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
                         )}>
-                        {task.is_completed && <Check size={9} style={{ strokeWidth: 3 }} />}
+                        {task.is_completed && <Check size={9} style={{ strokeWidth: 2.8 }} />}
                       </button>
                       <span className={cn(
-                        'truncate flex-1',
-                        task.is_completed ? 'line-through text-[#9CA3AF]' : (resolvedTheme === 'dark' ? 'text-white/90' : 'text-[#111827]'),
+                        'truncate flex-1 leading-snug',
+                        task.is_completed ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink-primary)]',
                       )}>
                         {task.title}
                       </span>
                       {isOverdue(task.due_date) && !task.is_completed && (
-                        <AlertTriangle size={10} className="text-red-400 flex-shrink-0" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-danger)] flex-shrink-0" title="已超期" />
                       )}
                     </div>
                   ))}
@@ -718,26 +722,23 @@ export function WidgetPage() {
             {/* Footer info */}
             {overdueCount > 0 && (
               <div className="px-3 pb-1 flex-shrink-0">
-                <div className="flex items-center gap-1 text-[10px] text-red-400 justify-center mb-1">
+                <div className="flex items-center gap-1.5 text-[10.5px] text-[var(--signal-danger)] justify-center tabular-nums">
                   <AlertTriangle size={10} /><span>{overdueCount} 超期</span>
                 </div>
               </div>
             )}
 
             {/* Quick-add */}
-            <div className="px-2.5 pb-2.5 flex-shrink-0">
-              <div className={cn(
-                'flex items-center gap-1.5 px-2.5 py-2 rounded-xl border transition-colors focus-within:border-[#7C72F6]/50',
-                resolvedTheme === 'dark' ? 'bg-white/[0.06] border-white/[0.08]' : 'bg-white border-[#E5E7EB]',
-              )}>
-                <Plus size={12} className="text-[#6B7280] flex-shrink-0" />
+            <div className="px-3 pb-3 pt-1 flex-shrink-0">
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-elevated)] focus-within:border-[var(--line-strong)] transition-colors">
+                <Plus size={12} className="text-[var(--ink-muted)] flex-shrink-0" />
                 <input
                   ref={inputRef}
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') handleQuickAdd(); }}
                   placeholder="添加任务..."
-                  className={cn('flex-1 bg-transparent text-xs placeholder:text-[#9CA3AF] outline-none', resolvedTheme === 'dark' ? 'text-white/90' : 'text-[#111827]')}
+                  className="flex-1 bg-transparent text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
                 />
               </div>
             </div>
@@ -745,20 +746,20 @@ export function WidgetPage() {
         )}
         {contextMenu && sizeMode !== 'compact' && (
           <div ref={menuRef}
-            className="absolute z-50 popover-surface border rounded-lg shadow-xl py-1"
+            className="absolute z-50 popover-surface border border-[var(--line-subtle)] rounded-xl shadow-[var(--popover-shadow)] py-1"
             style={{ left: contextMenu.x, top: contextMenu.y, minWidth: 150 }}>
             <button onClick={() => { getRepositories().platform.showMainFromWidget(); setContextMenu(null); }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-[11px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors text-[#111827] dark:text-white/90">
-              <ExternalLink size={12} className="text-[#6B7280]" /> 打开主界面
+              className="w-full flex items-center gap-2 px-3 py-2 text-[11.5px] hover:bg-[var(--surface-hover)] transition-colors text-[var(--ink-primary)]">
+              <ExternalLink size={12} className="text-[var(--ink-tertiary)]" /> 打开主界面
             </button>
-            <div className="border-t border-[#F3F4F6] dark:border-white/[0.07] my-0.5" />
+            <div className="border-t border-[var(--line-hairline)] my-0.5" />
             <button onClick={() => {
               getRepositories().settings.set('widget_enabled', '0').catch(() => {});
               emit('widget-enabled-changed', false).catch(() => {});
               setContextMenu(null);
               getCurrentWindow().hide().catch(() => {});
             }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-[11px] hover:bg-red-50 dark:hover:bg-red-500/10 text-red-500 transition-colors">
+              className="w-full flex items-center gap-2 px-3 py-2 text-[11.5px] hover:bg-[var(--signal-danger-soft)] text-[var(--signal-danger)] transition-colors">
               <X size={12} /> 不再显示悬浮窗
             </button>
           </div>

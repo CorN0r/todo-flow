@@ -13,9 +13,9 @@ export function SettingsSectionHeader({
   return (
     <div className="flex items-start justify-between gap-3 mb-3">
       <div className="min-w-0">
-        <h4 className="text-[13px] font-semibold text-[#111827] dark:text-white/90">{title}</h4>
+        <h4 className="text-[13px] font-semibold text-[var(--ink-primary)] tracking-[-0.01em]">{title}</h4>
         {description && (
-          <p className="text-[12px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">{description}</p>
+          <p className="text-[12px] text-[var(--ink-tertiary)] mt-0.5 leading-relaxed">{description}</p>
         )}
       </div>
       {trailing && <div className="shrink-0">{trailing}</div>}
@@ -35,8 +35,8 @@ export function SettingsCard({
   return (
     <div
       className={cn(
-        'rounded-xl border border-[#F3F4F6] dark:border-white/[0.07] bg-white dark:bg-[#1e1e32]',
-        divided && 'divide-y divide-[#F3F4F6] dark:divide-white/[0.06]',
+        'rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-elevated)]',
+        divided && 'divide-y divide-[var(--line-hairline)]',
         className,
       )}
     >
@@ -61,11 +61,11 @@ export function SettingsRow({
   return (
     <div className={cn('flex items-center justify-between gap-4 px-4 py-3.5', className)}>
       <div className="flex items-start gap-3 min-w-0">
-        {icon && <div className="text-[#6B7280] mt-0.5 shrink-0">{icon}</div>}
+        {icon && <div className="text-[var(--ink-tertiary)] mt-0.5 shrink-0">{icon}</div>}
         <div className="min-w-0">
-          <div className="text-[13px] font-medium text-[#111827] dark:text-white/90">{title}</div>
+          <div className="text-[13px] font-medium text-[var(--ink-primary)]">{title}</div>
           {description && (
-            <p className="text-[11.5px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 leading-relaxed">
+            <p className="text-[11.5px] text-[var(--ink-tertiary)] mt-0.5 leading-relaxed">
               {description}
             </p>
           )}
@@ -96,14 +96,14 @@ export function SettingsToggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative w-9 h-5 rounded-full transition-colors shrink-0 disabled:opacity-50',
-        checked ? 'bg-[#7C72F6]' : 'bg-[#D1D5DB] dark:bg-white/[0.15]',
+        'relative w-9 h-5 rounded-full transition-colors shrink-0 disabled:opacity-45',
+        checked ? 'bg-[var(--action-primary)]' : 'bg-[var(--line-strong)]',
       )}
     >
       <span
         className={cn(
-          'absolute top-0.5 left-0 w-4 h-4 rounded-full bg-white shadow-sm transition-transform',
-          checked ? 'translate-x-[18px]' : 'translate-x-0.5',
+          'absolute top-0.5 left-0 w-4 h-4 rounded-full shadow-xs transition-transform',
+          checked ? 'bg-[var(--action-primary-ink)] translate-x-[18px]' : 'bg-[var(--surface-elevated)] translate-x-0.5',
         )}
       />
     </button>
