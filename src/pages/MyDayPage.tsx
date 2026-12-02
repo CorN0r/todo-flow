@@ -1,22 +1,24 @@
 import { useMemo, useCallback, useState } from 'react';
-import { todayISO, subDays } from '../lib/date';
+import { todayISO, subDays, format } from '../lib/date';
 import { useTasks, useToggleMyDay } from '../hooks/useTasks';
 import { useUIStore } from '../stores/uiStore';
 import { TaskViewBody } from '../components/tasks/TaskViewBody';
-import { taskViewBodyClass } from '../lib/taskView';
+import { HideMyDayBadgeContext } from '../components/tasks/taskCardContext';
+import { isFlowTaskView } from '../lib/taskView';
 import { TaskQuickAdd } from '../components/tasks/TaskQuickAdd';
 import { LoadingSkeleton } from '../components/shared/LoadingSkeleton';
 import { EmptyState } from '../components/shared/EmptyState';
 import { PageTitle } from '../components/shared/PageTitle';
 import { FilteredTaskEmptyState } from '../components/shared/FilteredTaskEmptyState';
 import { Portal } from '../components/shared/Portal';
-import { Sun, AlertTriangle, Lightbulb, ArrowRight, Plus, Info, ChevronDown, ChevronUp, ChevronRight } from 'lucide-react';
+import { PageCanvasBody, PageChrome, PageScrollViewport, PageStateWrapper } from '../components/layout/PageShell';
+import { useScrollShadow } from '../hooks/useScrollState';
+import { Sun, AlertTriangle, Plus, Info, ChevronDown, ChevronUp, ChevronRight, Sparkles, PanelRight } from 'lucide-react';
 import { sortTasks, nestChildren } from '../lib/sortTasks';
 import { buildSuggestions, suggestionReason, SUGGESTION_COLLAPSED_COUNT } from '../lib/myDaySuggestions';
 import { MyDayAiPanel } from '../components/myday/MyDayAiPanel';
 import { MyDayFocusPlan } from '../components/myday/MyDayFocusPlan';
 import { cn } from '../lib/cn';
-import { useTheme } from '../hooks/useTheme';
 import { useDesktopTaskStatusFilter } from '../hooks/useDesktopTaskStatusFilter';
 
 const QUOTES = [
@@ -32,17 +34,22 @@ const QUOTES = [
   '成功就是把简单的事重复做',
 ];
 
-function dailyQuote() {
-  const d = new Date();
-  const idx = (d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()) % QUOTES.length;
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function dailyQuote(now: Date) {
+  const idx = (now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate()) % QUOTES.length;
   return QUOTES[idx];
 }
 
+function formatFriendlyDate(now: Date) {
+  return `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[now.getDay()]}`;
+}
+
 export function MyDayPage() {
+  const now = new Date();
   const today = todayISO();
-  const yesterday = subDays(new Date(), 1).toISOString().split('T')[0];
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
+  // 使用本地日期计算昨天，修复凌晨 00:00–08:00 (UTC+8) toISOString() 偏移到前天的时区 Bug
+  const yesterday = format(subDays(now, 1), 'yyyy-MM-dd');
   const { data: tasks, isLoading, isError } = useTasks({ my_day_date: today, include_children: true });
   const { data: yesterdayTasks } = useTasks({ my_day_date: yesterday, is_completed: false, include_children: true });
   const { data: suggestions } = useTasks({ is_completed: false, due_date_to: today, include_children: false });
@@ -56,12 +63,13 @@ export function MyDayPage() {
   const exitSelection = useUIStore((s) => s.exitSelectionMode);
   const showNewTask = useUIStore((s) => s.showQuickAdd);
   const setShowNewTask = useUIStore((s) => s.setShowQuickAdd);
+  const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
+
   const [expandSuggestions, setExpandSuggestions] = useState(false);
-  const [showSuggestions, setShowSuggestions] = useState(true);
-  // 建议来源切换:默认规则推荐,AI 按需使用;重启/新一天回到默认
-  const [suggestMode, setSuggestMode] = useState<'rule' | 'ai'>('rule');
+  // 方向 2：顶部统一规划栏 —— 今日有任务时默认折叠成 1 行轻胶囊，今日为空时自动展开；用户手动切换后以用户意愿为准
+  const [planOpenOverride, setPlanOpenOverride] = useState<boolean | null>(null);
+  const [planTabOverride, setPlanTabOverride] = useState<'yesterday' | 'rule' | 'ai' | null>(null);
   const [ruleTipPos, setRuleTipPos] = useState<{ top: number; left: number } | null>(null);
-  const [showYesterday, setShowYesterday] = useState(true);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(sessionStorage.getItem('myday-dismissed') || '[]')); } catch { return new Set(); }
   });
@@ -79,18 +87,46 @@ export function MyDayPage() {
 
   const sorted = useMemo(() => sortTasks(tasks || [], sortMode), [tasks, sortMode]);
   const topLevel = useMemo(() => nestChildren(sorted), [sorted]);
-  const { filteredTasks, statusCounts, statusFilter, setStatusFilter } = useDesktopTaskStatusFilter(topLevel, today);
 
-  const myDayIds = new Set(tasks?.map((t) => t.id) || []);
-  const yesterdayList = (yesterdayTasks || []).filter((t) => !myDayIds.has(t.id) && !t.parent_task_id);
-  const suggestionList = buildSuggestions(suggestions || [], myDayIds, dismissedIds);
+  const myDayIds = useMemo(() => new Set(tasks?.map((t) => t.id) || []), [tasks]);
+  const yesterdayList = useMemo(
+    () => (yesterdayTasks || []).filter((t) => !myDayIds.has(t.id) && !t.parent_task_id),
+    [yesterdayTasks, myDayIds],
+  );
+  const yesterdayIds = useMemo(() => new Set(yesterdayList.map((t) => t.id)), [yesterdayList]);
+  // 规则推荐自动排除昨日未完成，消除同一任务在两个区块重复展示的问题
+  const suggestionList = useMemo(
+    () => buildSuggestions(suggestions || [], myDayIds, dismissedIds, yesterdayIds),
+    [suggestions, myDayIds, dismissedIds, yesterdayIds],
+  );
+  // 允许在规划区直接点击候选任务打开详情侧栏，不被状态筛选钩子误清空
+  const planningTaskIds = useMemo(() => {
+    const ids = new Set<string>();
+    yesterdayList.forEach((t) => ids.add(t.id));
+    suggestionList.forEach((t) => ids.add(t.id));
+    return ids;
+  }, [yesterdayList, suggestionList]);
+  const { filteredTasks, statusCounts, statusFilter, setStatusFilter } = useDesktopTaskStatusFilter(
+    topLevel,
+    today,
+    planningTaskIds,
+  );
   const visibleSuggestions = expandSuggestions ? suggestionList : suggestionList.slice(0, SUGGESTION_COLLAPSED_COUNT);
+
+  const planOpen = planOpenOverride ?? (topLevel.length === 0);
+  const activePlanTab: 'yesterday' | 'rule' | 'ai' =
+    planTabOverride === 'yesterday' && yesterdayList.length === 0
+      ? 'rule'
+      : planTabOverride ?? (yesterdayList.length > 0 ? 'yesterday' : 'rule');
+
   const filteredIds = new Set(filteredTasks.map((t) => t.id));
   const hiddenTaskIds = useMemo(
     () => new Set(topLevel.filter((t) => !filteredIds.has(t.id)).map((t) => t.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [topLevel, statusFilter],
   );
+
+  const { scrollRef, scrolled, onScroll } = useScrollShadow();
 
   const handleToggleSelection = useCallback(() => {
     if (selectionMode) { exitSelection(); } else { useUIStore.getState().enterSelectionMode(); }
@@ -99,194 +135,447 @@ export function MyDayPage() {
   const addToMyDay = (task: { id: string; due_date?: string | null }) => toggleMyDay(task, true);
   const addAllToMyDay = (list: { id: string; due_date?: string | null }[]) => list.forEach((t) => toggleMyDay(t, true));
 
-  if (isLoading) return <LoadingSkeleton count={5} />;
-  if (isError) return <EmptyState icon={<AlertTriangle size={40} />} title="加载失败" description="请检查数据库连接后重试" />;
+  if (isLoading) return <PageStateWrapper><LoadingSkeleton count={5} /></PageStateWrapper>;
+  if (isError) return <PageStateWrapper><EmptyState icon={<AlertTriangle size={36} />} title="加载失败" description="请检查数据库连接后重试" /></PageStateWrapper>;
 
-  // 看板与四象限要有确定的高度:中间区改成纵向 flex,清单区拿剩余高度并保底;
-  // 上方的区块较高时由中间区滚动,不把看板压扁
-  const isBoard = taskViewMode === 'kanban' || taskViewMode === 'matrix';
+  const isList = taskViewMode === 'list';
+  const isFlow = isFlowTaskView(taskViewMode);
+  const maxWidthClass = isList ? 'max-w-[920px]' : undefined;
 
-  return (
-    <div className="flex flex-col h-full">
-      <div className="shrink-0 flex items-center gap-3 mb-2">
-        <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center">
-          <Sun size={18} className="text-amber-500" />
+  const planningTabsBar = (
+    <div className="inline-flex items-center rounded-lg bg-[var(--surface-recessed)] p-0.5 text-[11px] font-medium border border-[var(--line-hairline)]">
+      {yesterdayList.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setPlanTabOverride('yesterday')}
+          className={cn(
+            'px-2 py-0.5 rounded-md transition-colors tabular-nums cursor-pointer',
+            activePlanTab === 'yesterday'
+              ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-xs'
+              : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)]',
+          )}
+        >
+          昨日未完成 <span className="text-[var(--signal-warning)]">{yesterdayList.length}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => setPlanTabOverride('rule')}
+        className={cn(
+          'px-2 py-0.5 rounded-md transition-colors tabular-nums cursor-pointer',
+          activePlanTab === 'rule'
+            ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-xs'
+            : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)]',
+        )}
+      >
+        规则推荐 {suggestionList.length}
+      </button>
+      <button
+        type="button"
+        onClick={() => setPlanTabOverride('ai')}
+        aria-pressed={activePlanTab === 'ai'}
+        className={cn(
+          'inline-flex items-center gap-1 px-2 py-0.5 rounded-md transition-colors cursor-pointer',
+          activePlanTab === 'ai'
+            ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]'
+            : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)]',
+        )}
+      >
+        <Sparkles size={10.5} />
+        AI 建议
+      </button>
+    </div>
+  );
+
+  const ruleInfoIcon = activePlanTab === 'rule' && (
+    <span
+      className="flex items-center cursor-help text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors"
+      onMouseEnter={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        setRuleTipPos({ top: rect.bottom + 6, left: rect.left });
+      }}
+      onMouseLeave={() => setRuleTipPos(null)}
+    >
+      <Info size={11.5} />
+    </span>
+  );
+
+  const planningBodyContent = activePlanTab === 'ai' ? (
+    <div className="p-2.5">
+      <MyDayAiPanel today={today} myDayIds={myDayIds} />
+    </div>
+  ) : activePlanTab === 'yesterday' ? (
+    <div className="px-2 py-1 divide-y divide-[var(--line-hairline)]">
+      {yesterdayList.map((task) => (
+        <div
+          key={task.id}
+          className="flex items-center gap-2.5 px-1.5 py-2 text-[12.5px] rounded-md hover:bg-[var(--surface-hover)] transition-colors group"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-warning)] shrink-0" />
+          <button
+            type="button"
+            onClick={() => setSelectedTaskId(task.id)}
+            title="点击查看任务详情"
+            className="flex-1 text-left truncate text-[var(--ink-subtask)] group-hover:text-[var(--ink-primary)] hover:underline underline-offset-2 transition-colors cursor-pointer"
+          >
+            {task.title}
+          </button>
+          <span className="shrink-0 text-[11px] text-[var(--signal-warning)]">昨日遗留</span>
+          <button
+            type="button"
+            onClick={() => addToMyDay(task)}
+            className="shrink-0 inline-flex items-center gap-0.5 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--chip-surface)] text-[var(--ink-primary)] hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+          >
+            <Plus size={11} />加入
+          </button>
         </div>
-        <div className="flex-1">
-          <PageTitle title="我的一天" taskCount={topLevel.length} statusCounts={statusCounts}
-            statusFilter={statusFilter} onStatusFilterChange={setStatusFilter}
-            sortMode={sortMode} onSortChange={setSortMode}
-            onNewTask={() => setShowNewTask(true)}
-            selectionMode={selectionMode} onToggleSelection={handleToggleSelection}
-            taskViewMode={taskViewMode} onViewChange={setTaskViewMode} />
-          <p className="text-xs text-[#6B7280]">{today}</p>
-        </div>
-      </div>
-
-      {/* 灯泡提示 */}
-      <div className={cn(
-        'shrink-0 flex items-center gap-1.5 mb-3 px-2 py-1.5 rounded-lg text-xs',
-        isDark ? 'text-amber-300/80 bg-amber-500/8' : 'text-amber-700 bg-amber-50',
-      )}>
-        <Lightbulb size={13} className="text-amber-500 shrink-0" />
-        <span className="font-medium">{dailyQuote()}</span>
-      </div>
-
-      {showNewTask && (
-        <div className="shrink-0 mb-[6px]">
-          <TaskQuickAdd defaultDueDate={today} defaultMyDay={today} onCreated={() => setShowNewTask(false)} onCancel={() => setShowNewTask(false)} />
+      ))}
+    </div>
+  ) : (
+    <div className="px-2 py-1 divide-y divide-[var(--line-hairline)]">
+      {visibleSuggestions.map((task) => {
+        const reason = suggestionReason(task, today);
+        return (
+          <div
+            key={task.id}
+            className="flex items-center gap-2.5 px-1.5 py-2 text-[12.5px] rounded-md hover:bg-[var(--surface-hover)] transition-colors group"
+          >
+            <span
+              className={cn(
+                'w-1.5 h-1.5 rounded-full shrink-0',
+                reason.overdue ? 'bg-[var(--signal-danger)]' : 'bg-[var(--signal-warning)]',
+              )}
+            />
+            <button
+              type="button"
+              onClick={() => setSelectedTaskId(task.id)}
+              title="点击查看任务详情"
+              className="flex-1 text-left truncate text-[var(--ink-subtask)] group-hover:text-[var(--ink-primary)] hover:underline underline-offset-2 transition-colors cursor-pointer"
+            >
+              {task.title}
+            </button>
+            <span
+              className={cn(
+                'shrink-0 text-[11px] tabular-nums',
+                reason.overdue ? 'text-[var(--signal-danger)]' : 'text-[var(--signal-warning)]',
+              )}
+            >
+              {reason.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => addToMyDay(task)}
+              className="shrink-0 inline-flex items-center gap-0.5 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--chip-surface)] text-[var(--ink-primary)] hover:bg-[var(--surface-active)] transition-colors cursor-pointer"
+            >
+              <Plus size={11} />加入
+            </button>
+            <button
+              type="button"
+              onClick={() => addDismissed(task.id)}
+              className="shrink-0 text-[11px] px-1.5 py-0.5 rounded text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            >
+              暂不
+            </button>
+          </div>
+        );
+      })}
+      {suggestionList.length === 0 && (
+        <div className="py-3 px-2 text-[11.5px] text-[var(--ink-tertiary)]">
+          今天或之前到期的未完成任务会出现在这里；也可以切换到 AI 建议从全部任务中挑选。
         </div>
       )}
+    </div>
+  );
 
-      <div className={cn('flex-1 min-h-0 overflow-y-auto pb-6', isBoard && 'flex flex-col')}>
-        {/* 昨日未完成 */}
-        {yesterdayList.length > 0 && showYesterday && (
-          <div className="mb-3">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-[11px] font-semibold text-[#6B7280] tracking-wide">
-                昨日未完成 &middot; {yesterdayList.length}
-              </span>
-              <div className="flex items-center gap-1">
-                <button onClick={() => addAllToMyDay(yesterdayList)}
-                  className="text-[10px] px-2 py-0.5 rounded-full bg-[#7C72F6]/10 text-[#7C72F6] hover:bg-[#7C72F6]/20 transition-colors font-medium">
-                  全部加入我的一天
-                </button>
-                <button onClick={() => setShowYesterday(false)}
-                  className="text-[10px] px-1 py-0.5 rounded text-[#9CA3AF] hover:text-[#6B7280]">收起</button>
-              </div>
-            </div>
-            <div className="space-y-0.5">
-              {yesterdayList.map((task) => (
-                <div key={task.id}
-                  className={cn(
-                    'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors',
-                    isDark ? 'bg-white/[0.03] hover:bg-white/[0.06]' : 'bg-[#F9FAFB] hover:bg-[#F3F4F6]',
-                  )}>
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-                  <span className={cn('flex-1 truncate', isDark ? 'text-white/70' : 'text-[#374151]')}>{task.title}</span>
-                  <button onClick={() => addToMyDay(task)}
-                    className="shrink-0 flex items-center gap-0.5 text-[10px] text-[#7C72F6] hover:underline">
-                    <Plus size={10} />加入
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
+  const rulePlanningFooter =
+    activePlanTab === 'rule' && (suggestionList.length > SUGGESTION_COLLAPSED_COUNT || dismissedIds.size > 0) ? (
+      <div className="shrink-0 px-3.5 py-1.5 flex items-center justify-between border-t border-[var(--line-hairline)] bg-[var(--surface-recessed)]/30">
+        {suggestionList.length > SUGGESTION_COLLAPSED_COUNT ? (
+          <button
+            type="button"
+            onClick={() => setExpandSuggestions(!expandSuggestions)}
+            className="flex items-center gap-0.5 text-[11px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+          >
+            {expandSuggestions ? '收起列表' : `展开其余 ${suggestionList.length - SUGGESTION_COLLAPSED_COUNT} 项`}
+            {expandSuggestions ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+          </button>
+        ) : (
+          <span />
         )}
-
-        {!showYesterday && yesterdayList.length > 0 && (
-          <button onClick={() => setShowYesterday(true)}
-            className="w-full mb-3 px-3 py-1.5 rounded-lg text-[11px] text-[#6B7280] hover:text-[#374151] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors text-left">
-            <ArrowRight size={11} className="inline mr-1" />
-            昨日未完成 &middot; {yesterdayList.length} 项
+        {dismissedIds.size > 0 && (
+          <button
+            type="button"
+            onClick={clearDismissed}
+            className="text-[11px] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors tabular-nums cursor-pointer"
+          >
+            重新推荐 &middot; {dismissedIds.size} 项
           </button>
         )}
-        {/* 每日建议:规则推荐为默认路径,AI 建议按需切换;两者状态互不清空 */}
-        <div className="mb-3">
-          <div className="flex items-center gap-1 mb-1.5 text-[11px] font-semibold text-[#6B7280] tracking-wide">
-            <button onClick={() => setShowSuggestions(!showSuggestions)}
-              aria-label={showSuggestions ? '收起建议区块' : '展开建议区块'}
-              className="flex items-center gap-0.5 hover:text-[#374151] dark:hover:text-white/80 transition-colors">
-              <ChevronRight size={12} className={cn('transition-transform', showSuggestions && 'rotate-90')} />
-              {suggestMode === 'rule' ? `建议 · ${suggestionList.length}` : '建议 · AI'}
-            </button>
-            {suggestMode === 'rule' && (
-              <span className="flex items-center cursor-help"
-                onMouseEnter={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setRuleTipPos({ top: rect.bottom + 6, left: rect.left });
-                }}
-                onMouseLeave={() => setRuleTipPos(null)}>
-                <Info size={11} className="text-[#9CA3AF]" />
-              </span>
-            )}
-            <div className="ml-auto flex rounded-md border border-[#E5E7EB] dark:border-white/10 overflow-hidden text-[10px] font-medium">
-              <button onClick={() => setSuggestMode('rule')}
-                className={cn('px-2 py-0.5 transition-colors', suggestMode === 'rule' ? 'bg-[#7C72F6] text-white' : 'text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06]')}>
-                规则推荐
-              </button>
-              <button onClick={() => setSuggestMode('ai')}
-                className={cn('px-2 py-0.5 transition-colors', suggestMode === 'ai' ? 'bg-[#7C72F6] text-white' : 'text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06]')}
-                aria-pressed={suggestMode === 'ai'}>
-                AI 建议
-              </button>
-            </div>
-          </div>
-          {suggestMode === 'ai' ? (
-            showSuggestions && <MyDayAiPanel today={today} myDayIds={myDayIds} />
-          ) : (
-            <>
-            {showSuggestions && (
-            <div className="space-y-0.5">
-              {visibleSuggestions.map((task) => {
-                const reason = suggestionReason(task, today);
-                return (
-                  <div key={task.id}
-                    className={cn(
-                      'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs transition-colors',
-                      isDark ? 'bg-white/[0.03] hover:bg-white/[0.06]' : 'bg-[#F9FAFB] hover:bg-[#F3F4F6]',
-                    )}>
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#7C72F6] shrink-0" />
-                    <span className={cn('flex-1 truncate', isDark ? 'text-white/70' : 'text-[#374151]')}>{task.title}</span>
-                    <span className={cn('shrink-0 text-[10px]', reason.overdue ? 'text-[#EF4444]' : 'text-amber-500')}>
-                      {reason.label}
-                    </span>
-                    <button onClick={() => addToMyDay(task)}
-                      className="shrink-0 flex items-center gap-0.5 text-[10px] text-[#7C72F6] hover:underline">
-                      <Plus size={10} />加入
-                    </button>
-                    <button onClick={() => addDismissed(task.id)}
-                      className="shrink-0 text-[10px] text-[#9CA3AF] hover:text-[#6B7280] ml-1">暂不</button>
-                  </div>
-                );
-              })}
-              {suggestionList.length === 0 && (
-                <div className="px-2.5 py-1.5 text-[11px] text-[#9CA3AF]">
-                  今天或之前到期的未完成任务会出现在这里;也可以切换到 AI 建议从全部任务中挑选。
-                </div>
-              )}
-            </div>
-            )}
-            {showSuggestions && (suggestionList.length > SUGGESTION_COLLAPSED_COUNT || dismissedIds.size > 0) && (
-              <div className="flex items-center justify-between mt-1 px-1">
-                {suggestionList.length > SUGGESTION_COLLAPSED_COUNT ? (
-                  <button onClick={() => setExpandSuggestions(!expandSuggestions)}
-                    className="flex items-center gap-0.5 text-[10px] font-medium text-[#7C72F6] hover:underline">
-                    {expandSuggestions ? '收起列表' : `展开其余 ${suggestionList.length - SUGGESTION_COLLAPSED_COUNT} 项`}
-                    {expandSuggestions ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                  </button>
-                ) : <span />}
-                {dismissedIds.size > 0 && (
-                  <button onClick={clearDismissed}
-                    className="text-[10px] text-[#9CA3AF] hover:text-[#6B7280]">
-                    重新推荐 &middot; {dismissedIds.size} 项
-                  </button>
+      </div>
+    ) : null;
+
+  const collapsedPlanBar = (
+    <div className="rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/40 hover:border-[var(--line-subtle)] px-3 py-2 flex items-center gap-2 transition-colors">
+      <button
+        type="button"
+        onClick={() => setPlanOpenOverride(true)}
+        aria-label="展开建议区块"
+        className="flex-1 min-w-0 flex items-center gap-2 text-left cursor-pointer group"
+      >
+        <ChevronRight size={13} className="text-[var(--ink-tertiary)] group-hover:text-[var(--ink-primary)] shrink-0 transition-colors" />
+        <span className="text-[12px] font-medium text-[var(--ink-secondary)] group-hover:text-[var(--ink-primary)] transition-colors shrink-0">
+          今日规划
+        </span>
+        <span className="flex items-center gap-1.5 text-[11px] tabular-nums flex-wrap">
+          {yesterdayList.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-md font-medium bg-[var(--signal-warning-soft)] text-[var(--signal-warning)]">
+              昨日未完成 · {yesterdayList.length}
+            </span>
+          )}
+          <span className="px-1.5 py-0.5 rounded-md bg-[var(--chip-surface)] text-[var(--ink-secondary)]">
+            建议 · {suggestionList.length}
+          </span>
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setPlanTabOverride('ai');
+          setPlanOpenOverride(true);
+        }}
+        className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:opacity-90 transition-opacity cursor-pointer"
+      >
+        <Sparkles size={11} />
+        AI 规划
+      </button>
+    </div>
+  );
+
+  const taskViewContent = (
+    <HideMyDayBadgeContext.Provider value={true}>
+      {filteredTasks.length > 0 && (
+        <TaskViewBody
+          mode={taskViewMode}
+          tasks={filteredTasks}
+          topLevel={topLevel}
+          createDefaults={{ my_day_date: today, due_date: today }}
+        />
+      )}
+      {topLevel.length > 0 && filteredTasks.length === 0 && statusFilter !== 'all' && (
+        <FilteredTaskEmptyState filter={statusFilter} onShowAll={() => setStatusFilter('all')} />
+      )}
+      {topLevel.length === 0 && !showNewTask && (
+        <EmptyState
+          icon={<Sun size={36} />}
+          title="今天没有任务"
+          description='从上方今日规划挑选任务加入，或点击右上角新建任务'
+        />
+      )}
+    </HideMyDayBadgeContext.Provider>
+  );
+
+  return (
+    <div className="flex flex-col h-full overflow-hidden">
+      <PageChrome scrolled={isFlow && scrolled} maxWidthClass={maxWidthClass} className="pb-3">
+        <PageTitle
+          title="我的一天"
+          taskCount={topLevel.length}
+          statusCounts={statusCounts}
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          sortMode={sortMode}
+          onSortChange={setSortMode}
+          onNewTask={() => setShowNewTask(true)}
+          selectionMode={selectionMode}
+          onToggleSelection={handleToggleSelection}
+          taskViewMode={taskViewMode}
+          onViewChange={setTaskViewMode}
+        />
+        <div className="flex items-center justify-between gap-3 flex-wrap mt-1">
+          <p className="text-[12px] text-[var(--ink-tertiary)] tabular-nums">
+            <span>{formatFriendlyDate(now)}</span>
+            <span className="mx-2 text-[var(--line-strong)]">·</span>
+            <span>{dailyQuote(now)}</span>
+          </p>
+
+          {/* 多栏画布模式（看板/四象限/一体式）：规划抽屉开关常驻顶栏，类似日历「待排期」抽屉，零挤压下方画布 */}
+          {!isFlow && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPlanOpenOverride(!planOpen)}
+                aria-label={planOpen ? '收起建议区块' : '展开建议区块'}
+                aria-pressed={planOpen}
+                className={cn(
+                  'h-[26px] inline-flex items-center gap-1.5 px-2.5 rounded-lg text-[11.5px] font-medium border transition-colors cursor-pointer tabular-nums',
+                  planOpen
+                    ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] border-[var(--line-strong)]'
+                    : 'bg-[var(--surface-elevated)] text-[var(--ink-secondary)] border-[var(--line-hairline)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
                 )}
+              >
+                <PanelRight size={12} />
+                <span>今日规划</span>
+                {yesterdayList.length > 0 && (
+                  <span className="text-[10.5px] text-[var(--signal-warning)]">昨日 · {yesterdayList.length}</span>
+                )}
+                <span className="text-[10.5px] opacity-75">建议 · {suggestionList.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPlanTabOverride('ai');
+                  setPlanOpenOverride(true);
+                }}
+                className="h-[26px] inline-flex items-center gap-1 px-2 rounded-lg text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:opacity-90 transition-opacity cursor-pointer"
+              >
+                <Sparkles size={11} />
+                AI 规划
+              </button>
+            </div>
+          )}
+        </div>
+
+        {showNewTask && (
+          <div className="mt-3">
+            <TaskQuickAdd
+              defaultDueDate={today}
+              defaultMyDay={today}
+              onCreated={() => setShowNewTask(false)}
+              onCancel={() => setShowNewTask(false)}
+            />
+          </div>
+        )}
+      </PageChrome>
+
+      {isFlow ? (
+        /* 列表 / 便签墙：单一窗口右缘滚动视口，零多层嵌套滚动 */
+        <PageScrollViewport
+          scrollRef={scrollRef}
+          onScroll={onScroll}
+          maxWidthClass={maxWidthClass}
+          className="pt-2 pb-8"
+        >
+          {/* ── 顶部统一「今日规划」区（合并昨日未完成 / 规则推荐 / AI 建议） ── */}
+          <div className="mb-4">
+            {!planOpen ? (
+              collapsedPlanBar
+            ) : (
+              <div className="rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/40 overflow-hidden">
+                <div className="px-3.5 py-2 flex items-center gap-2 flex-wrap border-b border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50">
+                  <button
+                    type="button"
+                    onClick={() => setPlanOpenOverride(false)}
+                    aria-label="收起建议区块"
+                    className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer shrink-0"
+                  >
+                    <ChevronRight size={13} className="rotate-90 text-[var(--ink-tertiary)]" />
+                    <span>今日规划</span>
+                  </button>
+
+                  {planningTabsBar}
+                  {ruleInfoIcon}
+
+                  <div className="flex-1" />
+
+                  {activePlanTab === 'yesterday' && yesterdayList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => addAllToMyDay(yesterdayList)}
+                      className="text-[11px] px-2 py-0.5 rounded-md text-[var(--ink-primary)] bg-[var(--surface-elevated)] border border-[var(--line-subtle)] hover:bg-[var(--surface-hover)] transition-colors font-medium cursor-pointer"
+                    >
+                      全部加入今天
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setPlanOpenOverride(false)}
+                    className="text-[11px] px-1.5 py-0.5 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                  >
+                    收起
+                  </button>
+                </div>
+
+                {planningBodyContent}
+                {rulePlanningFooter}
               </div>
             )}
-            </>
-          )}
-        </div>
+          </div>
 
-        {/* 今日重点:AI 采纳的本机结果,独立于建议模式展示 */}
-        <MyDayFocusPlan today={today} hiddenTaskIds={hiddenTaskIds} />
+          {/* 今日重点:AI 采纳的本机结果,独立于建议模式展示 */}
+          <MyDayFocusPlan today={today} hiddenTaskIds={hiddenTaskIds} />
 
-        <div className={cn('flex-1', isBoard ? 'min-h-[480px] flex flex-col overflow-hidden' : taskViewBodyClass(taskViewMode))}>
-          {filteredTasks.length > 0 && <TaskViewBody mode={taskViewMode} tasks={filteredTasks} topLevel={topLevel} />}
-          {topLevel.length > 0 && filteredTasks.length === 0 && statusFilter !== 'all' && (
-            <FilteredTaskEmptyState filter={statusFilter} onShowAll={() => setStatusFilter('all')} />
+          {/* 当上方规划卡片展开且今日已有任务时，给出清晰分段标题划清主次 */}
+          {planOpen && filteredTasks.length > 0 && (
+            <div className="flex items-center gap-2 mb-2 px-0.5">
+              <span className="text-[11.5px] font-medium tracking-wide text-[var(--ink-tertiary)] tabular-nums">
+                今日清单 &middot; {filteredTasks.length}
+              </span>
+            </div>
           )}
-        </div>
-        {topLevel.length === 0 && !showNewTask && (
-          <EmptyState icon={<Sun size={40} />} title="今天没有任务"
-            description='右键任务选择"加入我的一天"，或点击上方新建任务' />
-        )}
-      </div>
+
+          {taskViewContent}
+        </PageScrollViewport>
+      ) : (
+        /* 看板 / 四象限 / 一体式：画布占满全部剩余高度 + 右侧独立「今日规划抽屉」侧栏（零垂直挤压、零双层滚动） */
+        <PageCanvasBody className="pt-1.5">
+          <div className="shrink-0">
+            <MyDayFocusPlan today={today} hiddenTaskIds={hiddenTaskIds} />
+          </div>
+          <div className="flex-1 min-h-0 flex gap-4 overflow-hidden">
+            <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+              {taskViewContent}
+            </div>
+
+            {planOpen && (
+              <aside
+                aria-label="今日规划抽屉"
+                className="w-[348px] shrink-0 rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-elevated)] flex flex-col overflow-hidden mb-4"
+              >
+                <div className="shrink-0 px-3 py-2.5 border-b border-[var(--line-hairline)] space-y-2 bg-[var(--surface-recessed)]/45">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[12.5px] font-semibold text-[var(--ink-primary)]">今日规划</span>
+                      {ruleInfoIcon}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {activePlanTab === 'yesterday' && yesterdayList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => addAllToMyDay(yesterdayList)}
+                          className="text-[11px] px-2 py-0.5 rounded-md text-[var(--ink-primary)] bg-[var(--surface-elevated)] border border-[var(--line-subtle)] hover:bg-[var(--surface-hover)] transition-colors font-medium cursor-pointer"
+                        >
+                          全部加入今天
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPlanOpenOverride(false)}
+                        className="text-[11px] px-1.5 py-0.5 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                      >
+                        收起
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-center">{planningTabsBar}</div>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto scroll-panel">
+                  {planningBodyContent}
+                </div>
+                {rulePlanningFooter}
+              </aside>
+            )}
+          </div>
+        </PageCanvasBody>
+      )}
 
       {ruleTipPos && (
         <Portal>
-          <div className="fixed z-50 px-2 py-1 rounded-md text-[10px] text-white bg-[#1F2937] shadow-lg whitespace-nowrap pointer-events-none"
-            style={{ top: ruleTipPos.top, left: ruleTipPos.left }}>
+          <div
+            className="fixed z-50 px-2.5 py-1.5 rounded-lg text-[11px] popover-surface border border-[var(--line-subtle)] text-[var(--ink-primary)] shadow-[var(--popover-shadow)] whitespace-nowrap pointer-events-none"
+            style={{ top: ruleTipPos.top, left: ruleTipPos.left }}
+          >
             推荐规则：今天或之前到期、未完成的任务，按优先级排序
           </div>
         </Portal>

@@ -13,11 +13,13 @@ export function buildSuggestions(
   tasks: Task[],
   myDayIds: Set<string>,
   dismissedIds: Set<string>,
+  excludeIds?: Set<string>,
 ): Task[] {
   return tasks
     .filter(
       (t) =>
         !myDayIds.has(t.id) &&
+        !excludeIds?.has(t.id) &&
         !t.parent_task_id &&
         !t.is_suspended &&
         !t.is_abandoned &&

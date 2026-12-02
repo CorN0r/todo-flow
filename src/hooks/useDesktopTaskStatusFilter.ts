@@ -4,7 +4,11 @@ import { todayISO } from '../lib/date';
 import { filterTasksByStatus, getTaskStatusCounts } from '../lib/taskStatusFilter';
 import { useUIStore } from '../stores/uiStore';
 
-export function useDesktopTaskStatusFilter(tasks: Task[], today = todayISO()) {
+export function useDesktopTaskStatusFilter(
+  tasks: Task[],
+  today = todayISO(),
+  extraDetailTaskIds?: ReadonlySet<string>,
+) {
   const statusFilter = useUIStore((state) => state.taskStatusFilter);
   const setStatusFilter = useUIStore((state) => state.setTaskStatusFilter);
   const setSelectableIds = useUIStore((state) => state.setSelectableIds);
@@ -22,10 +26,14 @@ export function useDesktopTaskStatusFilter(tasks: Task[], today = todayISO()) {
   }, [filteredTasks, setSelectableIds]);
 
   useEffect(() => {
-    if (selectedTaskId && !filteredTasks.some((task) => task.id === selectedTaskId)) {
+    if (
+      selectedTaskId
+      && !filteredTasks.some((task) => task.id === selectedTaskId)
+      && !extraDetailTaskIds?.has(selectedTaskId)
+    ) {
       setSelectedTaskId(null);
     }
-  }, [filteredTasks, selectedTaskId, setSelectedTaskId]);
+  }, [filteredTasks, extraDetailTaskIds, selectedTaskId, setSelectedTaskId]);
 
   return { filteredTasks, statusCounts, statusFilter, setStatusFilter };
 }

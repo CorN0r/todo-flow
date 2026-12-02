@@ -37,6 +37,15 @@ describe('buildSuggestions', () => {
     expect(result.map((t) => t.id)).toEqual(['high', 'low-early', 'low-late', 'none']);
   });
 
+  it('excludes tasks already in yesterday unfinished list via excludeIds', () => {
+    const tasks = [
+      buildTask({ id: 'yest', due_date: '2026-08-01' }),
+      buildTask({ id: 'kept', due_date: TODAY }),
+    ];
+    const result = buildSuggestions(tasks, new Set(), new Set(), new Set(['yest']));
+    expect(result.map((t) => t.id)).toEqual(['kept']);
+  });
+
   it('does not mutate the input array', () => {
     const tasks = [
       buildTask({ id: 'b', priority: 1, due_date: TODAY }),

@@ -5,17 +5,28 @@ import { buildTask, renderWithProviders } from '../test-utils';
 import { useUIStore } from '../../stores/uiStore';
 import { format, subDays } from '../../lib/date';
 
-const mockState = { data: null as any, isLoading: false, isError: false, suggestions: null as any };
+const mockState = {
+  data: null as any,
+  isLoading: false,
+  isError: false,
+  suggestions: null as any,
+  yesterday: null as any,
+};
 
 vi.mock('../../hooks/useTheme', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
 
 vi.mock('../../hooks/useTasks', () => ({
-  useTasks: (filter?: any) =>
-    filter?.due_date_to && mockState.suggestions
-      ? { data: mockState.suggestions, isLoading: false, isError: false }
-      : mockState,
+  useTasks: (filter?: any) => {
+    if (filter?.due_date_to && mockState.suggestions) {
+      return { data: mockState.suggestions, isLoading: false, isError: false };
+    }
+    if (filter?.my_day_date && filter?.is_completed === false && mockState.yesterday) {
+      return { data: mockState.yesterday, isLoading: false, isError: false };
+    }
+    return mockState;
+  },
   useCreateTask: () => ({ mutate: vi.fn() }),
   useUpdateTask: () => ({ mutate: vi.fn() }),
   useDeleteTask: () => ({ mutate: vi.fn() }),
@@ -34,6 +45,7 @@ describe('MyDayPage', () => {
     mockState.isLoading = false;
     mockState.isError = false;
     mockState.suggestions = null;
+    mockState.yesterday = null;
     sessionStorage.clear();
     useUIStore.setState({ taskStatusFilter: 'all', selectedTaskId: null, selectedTaskIds: new Set(), taskViewMode: 'list' });
   });
@@ -139,15 +151,54 @@ describe('MyDayPage', () => {
     return false;
   }
 
-  it('keeps suggestions in kanban view and gives the board a minimum height', () => {
+  it('opens planning drawer alongside kanban board without compressing the board vertically', () => {
     const today = format(new Date(), 'yyyy-MM-dd');
     mockState.data = [buildTask({ id: 't1', title: '清单里的事' })];
     mockState.suggestions = [buildTask({ id: 's1', title: '被建议的事', due_date: today })];
     useUIStore.setState({ taskViewMode: 'kanban' });
     renderWithProviders(<MyDayPage />);
 
+    // 已有今日任务时规划区默认折叠，点击顶栏按钮在右侧展开独立「今日规划抽屉」
+    expect(screen.getByText(/建议 · 1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '展开建议区块' }));
+    expect(screen.getByLabelText('今日规划抽屉')).toBeInTheDocument();
     expect(screen.getByText('被建议的事')).toBeInTheDocument();
-    expect(hasAncestorClass(screen.getByRole('group', { name: '看板分组' }), 'min-h-[480px]')).toBe(true);
+    expect(screen.getByRole('group', { name: '看板分组' })).toBeInTheDocument();
+  });
+
+  it('deduplicates yesterday unfinished tasks from rule suggestions and opens detail on title click', () => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const shared = buildTask({ id: 'shared-1', title: '季度总结', due_date: today });
+    const other = buildTask({ id: 'other-1', title: '网盘同步', due_date: today });
+    mockState.data = [];
+    mockState.yesterday = [shared];
+    mockState.suggestions = [shared, other];
+    renderWithProviders(<MyDayPage />);
+
+    // 默认停在昨日未完成 Tab，规则推荐计数已排除重复项（只剩 1 项）
+    expect(screen.getByText('季度总结')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /规则推荐 1/ })).toBeInTheDocument();
+
+    // 点击候选标题可直接打开详情侧栏
+    fireEvent.click(screen.getByText('季度总结'));
+    expect(useUIStore.getState().selectedTaskId).toBe('shared-1');
+
+    // 切到规则推荐 Tab 后不再重复出现季度总结
+    fireEvent.click(screen.getByRole('button', { name: /规则推荐 1/ }));
+    expect(screen.queryByText('季度总结')).toBeNull();
+    expect(screen.getByText('网盘同步')).toBeInTheDocument();
+  });
+
+  it('collapses planning bar by default when today has tasks and hides redundant MyDay sun badge', () => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    mockState.data = [buildTask({ id: 't1', title: '今日任务', my_day_date: today })];
+    mockState.suggestions = [buildTask({ id: 's1', title: '待挑选任务', due_date: today })];
+    renderWithProviders(<MyDayPage />);
+
+    expect(screen.queryByText('待挑选任务')).toBeNull();
+    expect(screen.queryByRole('button', { name: /规则推荐/ })).toBeNull();
+    expect(screen.queryByTitle('我的一天')).toBeNull();
+    expect(screen.getByText('今日任务')).toBeInTheDocument();
   });
 
   it('list view has no minimum height on the task area', () => {
