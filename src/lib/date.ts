@@ -60,6 +60,29 @@ export function todayISO(): string {
 }
 
 /**
+ * 计算 dueDate 的日期部分相对基准日（默认今天）的本地自然日差值。
+ * 0 = 今天，负数 = 已过去天数，正数 = 未来天数；无日期返回 null。
+ */
+export function diffCalendarDays(dueDate: string | null | undefined, baseISO = todayISO()): number | null {
+  if (!dueDate || dueDate.length < 10) return null;
+  const [y, m, d] = dueDate.slice(0, 10).split('-').map(Number);
+  const [by, bm, bd] = baseISO.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d || !by || !bm || !bd) return null;
+  const target = new Date(y, m - 1, d);
+  const base = new Date(by, bm - 1, bd);
+  return Math.round((target.getTime() - base.getTime()) / 86400000);
+}
+
+/**
+ * 将截止日期改到目标日期（YYYY-MM-DD），若原截止日期带有时分（如 "14:00"）则保留原时分。
+ */
+export function withPreservedTime(targetDateISO: string, originalDueDate?: string | null): string {
+  if (!originalDueDate || originalDueDate.length <= 10) return targetDateISO;
+  const timePart = originalDueDate.slice(11).trim();
+  return timePart ? `${targetDateISO} ${timePart}` : targetDateISO;
+}
+
+/**
  * 将数据库中存储的本地时间字符串（格式 "YYYY-MM-DD HH:MM:SS"）格式化为本地时间显示。
  * 避免 new Date() 对无时区字符串的解析歧义（部分环境会当作 UTC）。
  */

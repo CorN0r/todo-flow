@@ -1,79 +1,83 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Zap, ArrowRight } from 'lucide-react';
-import { useUpdateTask } from '../../hooks/useTasks';
-import { useUIStore } from '../../stores/uiStore';
-import { EmptyState } from '../shared/EmptyState';
-import { TaskCard } from './TaskCard';
-import { sortTasks } from '../../lib/sortTasks';
-import { todayISO, isOverdue } from '../../lib/date';
-import type { Task } from '../../types/task';
-import { cn } from '../../lib/cn';
+import { Zap } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   DndContext,
   DragOverlay,
   PointerSensor,
-  useSensor,
-  useSensors,
   useDraggable,
   useDroppable,
-  type DragStartEvent,
+  useSensor,
+  useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
+import { useUpdateTask } from '../../hooks/useTasks';
+import { useUIStore, type MatrixUrgentDays } from '../../stores/uiStore';
+import { EmptyState } from '../shared/EmptyState';
+import { BoardTaskCard } from './BoardTaskCard';
+import { sortTasks } from '../../lib/sortTasks';
+import { addDays, diffCalendarDays, format, formatDate, todayISO, withPreservedTime } from '../../lib/date';
+import { cn } from '../../lib/cn';
+import type { Task, UpdateTaskInput } from '../../types/task';
 
 interface QuadrantDef {
+  code: string;
   title: string;
   subtitle: string;
-  icon: React.ReactNode;
-  color: string;
-  bgClass: string;
+  dotColor: string;
   urgent: boolean;
   important: boolean;
 }
 
-const QUADRANTS: QuadrantDef[] = [
-  {
-    title: '立即处理',
-    subtitle: '紧急且重要',
-    icon: <Zap size={16} />,
-    color: '#EF4444',
-    bgClass: 'bg-red-50 dark:bg-red-950/15',
-    urgent: true,
-    important: true,
-  },
-  {
-    title: '计划安排',
-    subtitle: '不紧急但重要',
-    icon: <CheckCircle2 size={16} />,
-    color: '#3B82F6',
-    bgClass: 'bg-blue-50 dark:bg-blue-950/15',
-    urgent: false,
-    important: true,
-  },
-  {
-    title: '委派他人',
-    subtitle: '紧急但不重要',
-    icon: <AlertTriangle size={16} />,
-    color: '#F59E0B',
-    bgClass: 'bg-amber-50 dark:bg-amber-950/15',
-    urgent: true,
-    important: false,
-  },
-  {
-    title: '可删除',
-    subtitle: '不紧急不重要',
-    icon: <ArrowRight size={16} />,
-    color: '#9CA3AF',
-    bgClass: 'bg-gray-50 dark:bg-gray-950/15',
-    urgent: false,
-    important: false,
-  },
+const URGENT_OPTIONS: readonly [MatrixUrgentDays, string][] = [
+  [0, '今天'],
+  [3, '3天内'],
+  [7, '7天内'],
 ];
 
-function bucketTask(task: Task): number {
-  const overdue = task.due_date && isOverdue(task.due_date);
-  const dueToday = task.due_date?.slice(0, 10) === todayISO();
-  const urgent = !!(overdue || dueToday);
+function buildQuadrants(urgentDays: MatrixUrgentDays): QuadrantDef[] {
+  const windowLabel = urgentDays === 0 ? '今天/逾期' : `${urgentDays}天内`;
+  return [
+    {
+      code: '01',
+      title: '立即处理',
+      subtitle: `高/紧急 · ${windowLabel}`,
+      dotColor: '#B83B3B',
+      urgent: true,
+      important: true,
+    },
+    {
+      code: '02',
+      title: '计划安排',
+      subtitle: '高/紧急 · 较充裕',
+      dotColor: '#46688A',
+      urgent: false,
+      important: true,
+    },
+    {
+      code: '03',
+      title: '顺手处理',
+      subtitle: `中及以下 · ${windowLabel}`,
+      dotColor: '#A86424',
+      urgent: true,
+      important: false,
+    },
+    {
+      code: '04',
+      title: '稍后考虑',
+      subtitle: '中及以下 · 较充裕',
+      dotColor: '#8C8B85',
+      urgent: false,
+      important: false,
+    },
+  ];
+}
+
+function bucketMatrixTask(task: Task, urgentDays: MatrixUrgentDays, baseISO = todayISO()): number {
+  const diff = diffCalendarDays(task.due_date, baseISO);
+  const urgent = diff !== null && diff <= urgentDays;
   const important = task.priority >= 3;
 
   if (important && urgent) return 0;
@@ -88,52 +92,54 @@ function DraggableMatrixCard({ task }: { task: Task }) {
     data: { task },
   });
 
-  const style = transform ? {
-    transform: CSS.Translate.toString(transform),
-  } : undefined;
+  const style = transform
+    ? { transform: CSS.Translate.toString(transform) }
+    : undefined;
 
   return (
-    <div ref={setNodeRef} {...listeners} {...attributes} style={style} className={cn(isDragging && 'opacity-0', 'cursor-grab [&_*]:!cursor-grab')}>
-      <TaskCard task={task} />
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      {...attributes}
+      style={style}
+      className={cn(isDragging && 'opacity-0', 'cursor-grab [&_*]:!cursor-grab')}
+    >
+      <BoardTaskCard task={task} testId="matrix-card" />
     </div>
   );
 }
 
-function QuadrantColumn({ index, q, tasks, isGlass }: {
+function QuadrantColumn({ index, q, tasks }: {
   index: number;
   q: QuadrantDef;
   tasks: Task[];
-  isGlass: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `quadrant-${index}` });
 
   return (
     <div
       ref={setNodeRef}
+      data-testid={`matrix-quadrant-${index}`}
       className={cn(
-        'rounded-xl border flex flex-col overflow-hidden h-full transition-shadow relative',
-        isGlass ? 'glass-card border-white/[0.06]' : q.bgClass + ' border-[#F3F4F6] dark:border-white/[0.06]',
+        'rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/55 flex flex-col overflow-hidden h-full transition-colors duration-150 relative',
+        isOver && 'border-[var(--line-strong)] bg-[var(--surface-recessed)]',
       )}
     >
-      {isOver && (
-        <div className="absolute inset-0 rounded-xl ring-2 ring-inset ring-[#7C72F6] shadow-[inset_0_0_12px_rgba(124,114,246,0.15)] pointer-events-none z-10" />
-      )}
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-[#F3F4F6] dark:border-white/[0.06] shrink-0">
-        <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: q.color + '20', color: q.color }}>
-          {q.icon}
+      <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-[var(--line-hairline)] shrink-0">
+        <span className="font-mono text-[11px] text-[var(--ink-tertiary)] tabular-nums">{q.code}</span>
+        <span className="w-[6px] h-[6px] rounded-full shrink-0" style={{ backgroundColor: q.dotColor }} />
+        <div className="flex items-baseline gap-2 min-w-0">
+          <span className="text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--ink-primary)] shrink-0">{q.title}</span>
+          <span className="text-[11.5px] text-[var(--ink-tertiary)] truncate">{q.subtitle}</span>
         </div>
-        <div>
-          <div className="text-[13px] font-semibold text-[#111827] dark:text-white/90">{q.title}</div>
-          <div className="text-[11px] text-[#9CA3AF]">{q.subtitle}</div>
-        </div>
-        <span className="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: q.color + '15', color: q.color }}>
+        <span className="ml-auto text-[11.5px] font-medium tabular-nums text-[var(--ink-tertiary)]">
           {tasks.length}
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden pt-2 px-2 pb-6 space-y-1">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden scroll-panel pl-2.5 pr-1 py-2 pb-4 flex flex-col gap-1.5">
         {tasks.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-[12px] text-[#D1D5DB]">
+          <div className="flex items-center justify-center h-full text-[12px] text-[var(--ink-muted)]">
             拖拽任务到此处
           </div>
         ) : (
@@ -146,25 +152,51 @@ function QuadrantColumn({ index, q, tasks, isGlass }: {
   );
 }
 
-// 四象限视图:接收当前范围的任务集合,按紧急性和重要性分四个象限。
-// 只放未完成且未放弃的任务(象限是用来安排还要做的事的);排序跟随页头的排序
 export function MatrixBoard({ tasks }: { tasks: Task[] }) {
   const updateTask = useUpdateTask();
-  const theme = useUIStore((s) => s.theme);
-  const isGlass = theme === 'glass';
   const sortMode = useUIStore((s) => s.sortMode);
-  const [activeDrag, setActiveDrag] = useState<Task | null>(null);
+  const urgentDays = useUIStore((s) => s.matrixUrgentDays);
+  const setUrgentDays = useUIStore((s) => s.setMatrixUrgentDays);
+  const taskStatusFilter = useUIStore((s) => s.taskStatusFilter);
+  const setTaskStatusFilter = useUIStore((s) => s.setTaskStatusFilter);
 
+  const [activeDrag, setActiveDrag] = useState<{ task: Task; width: number | undefined } | null>(null);
+
+  const today = todayISO();
+  const quadrants = useMemo(() => buildQuadrants(urgentDays), [urgentDays]);
   const sorted = useMemo(() => sortTasks(tasks, sortMode), [tasks, sortMode]);
 
-  const buckets = useMemo(() => {
+  const { buckets, excluded } = useMemo(() => {
     const result: Task[][] = [[], [], [], []];
+    const counts = { completed: 0, suspended: 0, abandoned: 0 };
+
     for (const t of sorted) {
-      if (t.is_completed || t.is_abandoned) continue;
-      result[bucketTask(t)].push(t);
+      if (t.parent_task_id) continue;
+      if (t.is_abandoned) {
+        counts.abandoned += 1;
+        continue;
+      }
+      if (t.is_completed) {
+        counts.completed += 1;
+        continue;
+      }
+      if (t.is_suspended) {
+        counts.suspended += 1;
+        continue;
+      }
+      result[bucketMatrixTask(t, urgentDays, today)].push(t);
     }
-    return result;
-  }, [sorted]);
+
+    return { buckets: result, excluded: counts };
+  }, [sorted, urgentDays, today]);
+
+  const excludedSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (excluded.completed > 0) parts.push(`${excluded.completed} 已完成`);
+    if (excluded.suspended > 0) parts.push(`${excluded.suspended} 已挂起`);
+    if (excluded.abandoned > 0) parts.push(`${excluded.abandoned} 已放弃`);
+    return parts.join(' · ');
+  }, [excluded]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -172,7 +204,8 @@ export function MatrixBoard({ tasks }: { tasks: Task[] }) {
 
   const handleDragStart = (event: DragStartEvent) => {
     const task = event.active.data.current?.task as Task | undefined;
-    if (task) setActiveDrag(task);
+    const width = event.active.rect.current.initial?.width || undefined;
+    if (task) setActiveDrag({ task, width });
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -180,36 +213,141 @@ export function MatrixBoard({ tasks }: { tasks: Task[] }) {
     const { active, over } = event;
     if (!over) return;
 
-    const taskId = active.id as string;
-    const task = tasks.find((t) => t.id === taskId);
-    const toQuadrant = parseInt(String(over.id).replace('quadrant-', ''), 10);
-    const target = QUADRANTS[toQuadrant];
+    const taskId = String(active.id);
+    const task = (active.data.current?.task as Task | undefined) || tasks.find((t) => t.id === taskId);
+    if (!task) return;
 
-    updateTask.mutate({
-      id: taskId,
-      due_date: target.urgent ? (task?.due_date || todayISO()) : '',
-      priority: target.important ? 3 : 0,
-    });
+    const toQuadrant = parseInt(String(over.id).replace('quadrant-', ''), 10);
+    if (Number.isNaN(toQuadrant) || toQuadrant < 0 || toQuadrant > 3) return;
+
+    const fromQuadrant = bucketMatrixTask(task, urgentDays, today);
+    if (fromQuadrant === toQuadrant) return;
+
+    const fromQ = quadrants[fromQuadrant];
+    const toQ = quadrants[toQuadrant];
+    const patch: UpdateTaskInput = { id: task.id };
+
+    if (fromQ.important !== toQ.important) {
+      patch.priority = toQ.important ? Math.max(task.priority, 3) : 1;
+    }
+
+    let shiftedOutOfUrgent = false;
+    if (fromQ.urgent !== toQ.urgent) {
+      if (toQ.urgent) {
+        patch.due_date = withPreservedTime(today, task.due_date);
+      } else {
+        const nextDate = format(addDays(new Date(), urgentDays + 1), 'yyyy-MM-dd');
+        patch.due_date = withPreservedTime(nextDate, task.due_date);
+        shiftedOutOfUrgent = true;
+      }
+    }
+
+    updateTask.mutate(patch);
+
+    if (shiftedOutOfUrgent && patch.due_date) {
+      const prevPriority = task.priority;
+      const prevDueDate = task.due_date ?? '';
+      const shiftedLabel = formatDate(patch.due_date);
+      toast.success(() => (
+        <span className="inline-flex items-center gap-2">
+          <span>已顺延至 {shiftedLabel}</span>
+          <button
+            type="button"
+            onClick={() => {
+              updateTask.mutate({ id: task.id, due_date: '' });
+              toast.dismiss();
+            }}
+            className="font-semibold underline underline-offset-2 text-xs"
+          >
+            清空日期
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              updateTask.mutate({
+                id: task.id,
+                due_date: prevDueDate,
+                ...(patch.priority !== undefined ? { priority: prevPriority } : {}),
+              });
+              toast.dismiss();
+            }}
+            className="font-semibold underline underline-offset-2 text-xs"
+          >
+            撤销
+          </button>
+        </span>
+      ), { duration: 6000 });
+    }
   };
 
   const allEmpty = buckets.every((b) => b.length === 0);
+  const isNonActiveStatusFilter =
+    taskStatusFilter === 'completed' || taskStatusFilter === 'suspended' || taskStatusFilter === 'abandoned';
 
   if (allEmpty) {
-    return <EmptyState icon={<Zap size={40} />} title="没有可安排的任务" description="四象限只显示未完成的任务" />;
+    return (
+      <div className="h-full flex flex-col items-center justify-center gap-3">
+        <EmptyState
+          icon={<Zap size={36} strokeWidth={1.4} />}
+          title="没有可安排的任务"
+          description="四象限只显示进行中的任务（已完成、已挂起、已放弃自动排除）"
+        />
+        {isNonActiveStatusFilter && (
+          <button
+            type="button"
+            onClick={() => setTaskStatusFilter('active')}
+            className="px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] transition-colors"
+          >
+            切换到进行中
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (
     <div className="h-full flex flex-col pb-4">
+      <div className="shrink-0 flex items-center justify-between gap-3 mb-3 flex-wrap">
+        <div className="text-[11.5px] text-[var(--ink-tertiary)] tabular-nums">
+          {excludedSummary ? `已排除：${excludedSummary}` : '仅展示进行中的任务'}
+        </div>
+
+        <div className="flex items-center gap-2 ml-auto">
+          <span className="text-[11.5px] text-[var(--ink-tertiary)]">紧急阈值</span>
+          <div role="group" aria-label="紧急阈值" className="inline-flex items-center gap-0.5 bg-[var(--surface-recessed)] rounded-lg p-0.5">
+            {URGENT_OPTIONS.map(([days, label]) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => setUrgentDays(days)}
+                aria-pressed={urgentDays === days}
+                className={cn(
+                  'px-2.5 py-1 text-[12px] font-medium rounded-md transition-colors duration-150',
+                  urgentDays === days
+                    ? 'bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-[var(--card-shadow)]'
+                    : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)]',
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
       <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-        <div className="grid grid-cols-2 gap-4 flex-1 min-h-0">
-          {QUADRANTS.map((q, i) => (
-            <QuadrantColumn key={i} index={i} q={q} tasks={buckets[i]} isGlass={isGlass} />
+        <div className="grid grid-cols-2 gap-3.5 flex-1 min-h-0">
+          {quadrants.map((q, i) => (
+            <QuadrantColumn key={q.code} index={i} q={q} tasks={buckets[i]} />
           ))}
         </div>
         <DragOverlay dropAnimation={null}>
           {activeDrag ? (
-            <div className="opacity-90 scale-105 rotate-1 shadow-2xl">
-              <TaskCard task={activeDrag} />
+            <div
+              className="opacity-95 scale-[1.02] shadow-[var(--card-shadow-expanded)] rounded-lg cursor-grabbing [&_*]:!cursor-grabbing"
+              style={{ width: activeDrag.width }}
+            >
+              <BoardTaskCard task={activeDrag.task} testId="matrix-card" disableContextMenu />
             </div>
           ) : null}
         </DragOverlay>

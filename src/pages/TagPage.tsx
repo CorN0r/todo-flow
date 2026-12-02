@@ -56,6 +56,7 @@ export function TagPage() {
           mode={taskViewMode}
           tasks={filteredTasks}
           topLevel={topLevel}
+          createDefaults={tagId ? { tag_ids: [tagId] } : undefined}
         />
       )}
       {topLevel.length > 0 && filteredTasks.length === 0 && statusFilter !== 'all' && (

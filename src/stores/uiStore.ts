@@ -13,6 +13,22 @@ export function parseTaskViewMode(value: string | null): TaskViewMode {
   return TASK_VIEW_MODES.includes(value as TaskViewMode) ? (value as TaskViewMode) : 'list';
 }
 
+export type KanbanGroupBy = 'date' | 'status' | 'priority' | 'tag';
+const KANBAN_GROUPS: readonly KanbanGroupBy[] = ['date', 'status', 'priority', 'tag'];
+
+export function parseKanbanGroupBy(value: string | null): KanbanGroupBy {
+  return KANBAN_GROUPS.includes(value as KanbanGroupBy) ? (value as KanbanGroupBy) : 'date';
+}
+
+export type MatrixUrgentDays = 0 | 3 | 7;
+const MATRIX_URGENT_DAYS: readonly MatrixUrgentDays[] = [0, 3, 7];
+
+export function parseMatrixUrgentDays(value: string | null): MatrixUrgentDays {
+  if (value === null) return 3;
+  const parsed = Number(value);
+  return MATRIX_URGENT_DAYS.includes(parsed as MatrixUrgentDays) ? (parsed as MatrixUrgentDays) : 3;
+}
+
 interface UIState {
   sidebarOpen: boolean;
   toggleSidebar: () => void;
@@ -45,6 +61,12 @@ interface UIState {
 
   taskViewMode: TaskViewMode;
   setTaskViewMode: (mode: TaskViewMode) => void;
+
+  kanbanGroupBy: KanbanGroupBy;
+  setKanbanGroupBy: (groupBy: KanbanGroupBy) => void;
+
+  matrixUrgentDays: MatrixUrgentDays;
+  setMatrixUrgentDays: (days: MatrixUrgentDays) => void;
 
   globalSubtasksExpanded: boolean;
   toggleGlobalSubtasksExpanded: () => void;
@@ -109,6 +131,18 @@ export const useUIStore = create<UIState>((set, get) => ({
     if (taskViewMode === 'kanban' || taskViewMode === 'matrix') get().exitSelectionMode();
     localStorage.setItem('taskViewMode', taskViewMode);
     set({ taskViewMode });
+  },
+
+  kanbanGroupBy: parseKanbanGroupBy(localStorage.getItem('kanbanGroupBy')),
+  setKanbanGroupBy: (kanbanGroupBy) => {
+    localStorage.setItem('kanbanGroupBy', kanbanGroupBy);
+    set({ kanbanGroupBy });
+  },
+
+  matrixUrgentDays: parseMatrixUrgentDays(localStorage.getItem('matrixUrgentDays')),
+  setMatrixUrgentDays: (matrixUrgentDays) => {
+    localStorage.setItem('matrixUrgentDays', String(matrixUrgentDays));
+    set({ matrixUrgentDays });
   },
 
   globalSubtasksExpanded: false,

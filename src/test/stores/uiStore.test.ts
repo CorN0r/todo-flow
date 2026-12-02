@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { useUIStore, parseTaskViewMode } from '../../stores/uiStore';
+import {
+  useUIStore,
+  parseTaskViewMode,
+  parseKanbanGroupBy,
+  parseMatrixUrgentDays,
+} from '../../stores/uiStore';
 
 const initialState = {
   sidebarOpen: true,
@@ -216,6 +221,28 @@ describe('uiStore', () => {
       expect(useUIStore.getState().selectedTaskId).toBe('task-1');
       useUIStore.getState().setTaskViewMode('list');
       expect(useUIStore.getState().selectedTaskId).toBe('task-1');
+    });
+  });
+
+  describe('board view preferences', () => {
+    it('persists kanbanGroupBy and falls back to date', () => {
+      expect(parseKanbanGroupBy(null)).toBe('date');
+      expect(parseKanbanGroupBy('unknown')).toBe('date');
+      for (const g of ['date', 'status', 'priority', 'tag'] as const) {
+        useUIStore.getState().setKanbanGroupBy(g);
+        expect(useUIStore.getState().kanbanGroupBy).toBe(g);
+        expect(localStorage.getItem('kanbanGroupBy')).toBe(g);
+      }
+    });
+
+    it('persists matrixUrgentDays and falls back to 3', () => {
+      expect(parseMatrixUrgentDays(null)).toBe(3);
+      expect(parseMatrixUrgentDays('99')).toBe(3);
+      for (const d of [0, 3, 7] as const) {
+        useUIStore.getState().setMatrixUrgentDays(d);
+        expect(useUIStore.getState().matrixUrgentDays).toBe(d);
+        expect(localStorage.getItem('matrixUrgentDays')).toBe(String(d));
+      }
     });
   });
 });
