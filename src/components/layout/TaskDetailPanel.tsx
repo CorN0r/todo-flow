@@ -1,13 +1,13 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { X, GripVertical } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { TaskDetail } from '../tasks/TaskDetail';
 import { ErrorBoundary } from '../shared/ErrorBoundary';
 
-/** 面板宽度持久化 key */
 const PANEL_WIDTH_KEY = 'taskDetailPanelWidth';
-const DEFAULT_WIDTH = 540;
+const DEFAULT_WIDTH = 560;
 const MIN_WIDTH = 400;
 const MAX_WIDTH = 800;
 
@@ -29,14 +29,20 @@ function saveWidth(width: number) {
 }
 
 export function TaskDetailPanel() {
+  const location = useLocation();
   const selectedTaskId = useUIStore((s) => s.selectedTaskId);
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
   const theme = useUIStore((s) => s.theme);
   const taskViewMode = useUIStore((s) => s.taskViewMode);
   const isGlass = theme === 'glass';
-  const isOpen = !!selectedTaskId && taskViewMode !== 'unified';
+  // 一体式视图仅在任务清单类页面（我的一天 / 计划 / 全部任务 / 标签页）内联右侧详情；
+  // 在日历、数据面板、搜索等页面仍应正常弹出侧边详情面板
+  const isUnifiedHostRoute =
+    location.pathname === '/myday' ||
+    location.pathname.startsWith('/date/') ||
+    location.pathname.startsWith('/tag/');
+  const isOpen = !!selectedTaskId && !(taskViewMode === 'unified' && isUnifiedHostRoute);
 
-  // ── 可拖拽宽度 ──
   const [width, setWidth] = useState(() => getSavedWidth());
   const draggingRef = useRef(false);
   const startXRef = useRef(0);
@@ -63,7 +69,6 @@ export function TaskDetailPanel() {
         draggingRef.current = false;
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
-        // 拖拽结束时持久化宽度
         setWidth((w) => { saveWidth(w); return w; });
       }
     };
@@ -79,54 +84,52 @@ export function TaskDetailPanel() {
     <AnimatePresence>
       {isOpen && (
         <>
-          {/* Backdrop */}
+          {/* Quiet scrim */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className={`fixed inset-0 z-30 ${isGlass ? 'bg-black/50 backdrop-blur-sm' : 'bg-black/40'}`}
+            transition={{ duration: 0.14 }}
+            className={`fixed inset-0 z-30 ${isGlass ? 'bg-black/45 backdrop-blur-[2px]' : 'bg-[var(--scrim)]'}`}
             onClick={() => setSelectedTaskId(null)}
           />
 
-          {/* Panel */}
+          {/* Panel: critically damped spring, machined hairline border; static shell keeps handle & close fixed */}
           <motion.aside
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 32, stiffness: 320 }}
-            style={{ width }}
-            className={`fixed right-0 top-0 h-full border-l z-40 overflow-y-auto shadow-2xl ${isGlass ? 'glass-panel-strong border-white/[0.08]' : 'bg-white dark:bg-[#1e1e32] border-[#F3F4F6] dark:border-white/[0.06]'}`}
+            transition={{ type: 'spring', damping: 36, stiffness: 380 }}
+            style={{ width, boxShadow: isGlass ? undefined : 'var(--panel-shadow)' }}
+            className={`fixed right-0 top-0 h-full border-l z-40 flex flex-col overflow-hidden ${isGlass ? 'glass-panel-strong border-[var(--line-subtle)]' : 'bg-[var(--surface-elevated)] border-[var(--line-hairline)]'}`}
           >
-            {/* ── 左侧拖拽手柄 ── */}
+            {/* Left resize handle: pinned to static aside so it stays reachable at any scroll offset */}
             <div
               onMouseDown={onMouseDown}
-              className="absolute left-0 top-0 bottom-0 w-[5px] cursor-ew-resize z-50 group"
+              className="absolute left-0 top-0 bottom-0 w-[6px] cursor-ew-resize z-50 group"
               title="拖拽调整面板宽度"
             >
-              {/* 可见的拖拽指示条 */}
-              <div className="absolute inset-y-0 left-0 w-[2px] bg-transparent group-hover:bg-[#7C72F6]/40 transition-colors" />
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-10 rounded-full bg-[#E5E7EB] dark:bg-white/[0.08] opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center shadow-sm">
-                <GripVertical size={12} className="text-[#6B7280]" />
+              <div className="absolute inset-y-0 left-0 w-[2px] bg-transparent group-hover:bg-[var(--line-strong)] transition-colors" />
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-9 rounded-full bg-[var(--surface-recessed)] border border-[var(--line-subtle)] opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <GripVertical size={11} className="text-[var(--ink-tertiary)]" />
               </div>
             </div>
 
-            {/* Close button */}
+            {/* Close button: pinned to static aside (top-5 right-7, h-7) and always reachable even if ErrorBoundary triggers */}
             <button
+              type="button"
               onClick={() => setSelectedTaskId(null)}
-              className="absolute top-3 right-3 z-10 p-1.5 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors"
+              className="absolute top-5 right-7 z-20 w-7 h-7 rounded-md flex items-center justify-center text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors pressable cursor-pointer"
               aria-label="关闭"
+              title="关闭面板"
             >
-              <X size={16} className="text-[#6B7280]" />
+              <X size={15} strokeWidth={1.8} />
             </button>
 
-            {/* Content */}
-            <div className="p-6">
+            {/* Editorial detail canvas: TaskDetail owns fixed header/tabs + independent scroll viewport */}
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
               <ErrorBoundary>
-                {/* 按任务重建:面板不关也能换任务(搜索结果里选一个、关闭动画还没结束又点了另一条)。
-                    TaskDetail 里存着正在编辑的内容,沿用同一个实例会把上一个任务的内容当成
-                    "未保存的修改"带到新任务上并自动保存(2026-11-24 真机验收踩到) */}
-                <TaskDetail key={selectedTaskId} />
+                <TaskDetail key={selectedTaskId} hasExternalClose />
               </ErrorBoundary>
             </div>
           </motion.aside>

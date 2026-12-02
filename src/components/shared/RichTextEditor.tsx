@@ -19,7 +19,7 @@ import { Plugin, PluginKey, TextSelection, NodeSelection, type EditorState } fro
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2,
   Heading3, Quote, Code, List, ListOrdered, CheckSquare, Link as LinkIcon,
-  ImageIcon, Table as TableIcon, Pilcrow,
+  ImageIcon, Table as TableIcon, Pilcrow, ChevronDown, ChevronUp,
   ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
   Trash2, SquareSlash, Maximize2, Minimize2,
 } from 'lucide-react';
@@ -27,12 +27,18 @@ import { cn } from '../../lib/cn';
 import { toast } from 'sonner';
 import { open as openUrl } from '@tauri-apps/plugin-shell';
 
+export interface RichTextEditorActions {
+  openFullscreen: () => void;
+}
+
 interface RichTextEditorProps {
   value: string;
   onChange: (html: string) => void;
   onBlur?: () => void;
   placeholder?: string;
   variant?: 'default' | 'sticky';
+  /** 可选外部命令句柄（例如详情页标题栏常驻「全屏」按钮触发全屏编辑） */
+  actionsRef?: React.MutableRefObject<RichTextEditorActions | null>;
 }
 
 import { Extension } from '@tiptap/core';
@@ -205,13 +211,14 @@ function ToolbarButton({
   return (
     <button
       type="button"
+      onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       title={title}
       className={cn(
-        'w-7 h-7 flex items-center justify-center rounded transition-colors',
+        'w-6.5 h-6.5 flex items-center justify-center rounded-md transition-colors cursor-pointer',
         active
-          ? 'text-[#7C72F6] bg-[#7C72F6]/[0.10] dark:bg-[#7C72F6]/[0.15]'
-          : 'text-[#6B7280] hover:text-[#374151] dark:hover:text-white/70 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06]',
+          ? 'text-[var(--ink-primary)] bg-[var(--surface-active)]'
+          : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
       )}
     >
       {children}
@@ -220,7 +227,7 @@ function ToolbarButton({
 }
 
 function ToolbarDivider() {
-  return <div className="w-px h-4 bg-[#E5E7EB] dark:bg-white/[0.10] mx-1" />;
+  return <div className="w-px h-3.5 bg-[var(--line-hairline)] mx-1" />;
 }
 
 /**
@@ -316,8 +323,10 @@ const SHARED_EXTENSIONS = (placeholder: string) => [
   Placeholder.configure({ placeholder }),
 ];
 
-const EDITOR_ATTRIBUTES = (extra: string) =>
-  cn('prose prose-sm max-w-none outline-none', extra, 'text-[#111827] dark:text-white/90');
+const EDITOR_ATTRIBUTES = (extra: string) => cn('max-w-none outline-none', extra);
+
+/** 阅读态长文本柔和折叠阈值（超过此高度且未编辑时柔和渐隐，告别嵌套双滚动条） */
+const COLLAPSE_HEIGHT_PX = 220;
 
 // ═══════════════════════════════════════════
 // 主编辑器组件
@@ -328,12 +337,8 @@ export function RichTextEditor({
   onBlur,
   placeholder = '添加描述...',
   variant = 'default',
+  actionsRef,
 }: RichTextEditorProps) {
-  // 🔍 诊断：追踪 value prop
-  useEffect(() => {
-    console.log(`[EDITOR value prop] len=${value.length} hasImg=${/<img[^>]+src="data:/.test(value)} first80="${value.slice(0, 80)}"`);
-  }, [value]);
-
   // ★ 用 useMemo 稳定扩展列表引用，防止每帧重建编辑器
   const extensions = useMemo(() => SHARED_EXTENSIONS(placeholder), [placeholder]);
 
@@ -343,13 +348,11 @@ export function RichTextEditor({
     content: value || '',
     editorProps: {
       attributes: {
-        class: EDITOR_ATTRIBUTES('px-4 py-3 min-h-[280px] max-h-[600px] overflow-y-auto'),
+        class: EDITOR_ATTRIBUTES(variant === 'sticky' ? 'px-1 py-1.5 min-h-[112px]' : 'px-3.5 py-3 min-h-[76px]'),
       },
     },
     onUpdate: ({ editor: ed }) => {
       const html = ed.getHTML();
-      const hasImg = /<img[^>]+src="data:/.test(html);
-      console.log(`[EDITOR onUpdate] html len=${html.length} hasImg=${hasImg}`);
       if (html === '<p></p>') {
         onChange('');
       } else {
@@ -357,7 +360,6 @@ export function RichTextEditor({
       }
     },
     onBlur: ({ editor: ed }) => {
-      console.log('[EDITOR onBlur] firing');
       // 失焦时清除图片选中（NodeSelection → TextSelection）
       const sel = ed.state.selection;
       if (sel instanceof NodeSelection) {
@@ -368,11 +370,6 @@ export function RichTextEditor({
       }
       onBlur?.();
     },
-    onCreate: ({ editor: ed }) => {
-      const html = ed.getHTML();
-      const hasImg = /<img[^>]+src="data:/.test(html);
-      console.log(`[EDITOR onCreate] html len=${html.length} hasImg=${hasImg}`);
-    },
   });
 
   // 同步外部 value 变化（任务切换等场景）
@@ -382,13 +379,17 @@ export function RichTextEditor({
     const current = editor.getHTML();
     const incoming = value || '';
     if (incoming !== current && incoming !== '<p></p>') {
-      console.log(`[EDITOR sync] current=${current.length} incoming=${incoming.length}`);
       syncingRef.current = true;
       safeSetHTMLContent(editor, incoming);
-      console.log(`[EDITOR sync] AFTER len=${editor.getHTML().length} hasImg=${/<img[^>]+src="data:/.test(editor.getHTML())}`);
       syncingRef.current = false;
     }
   }, [editor, value]);
+
+  // ── 聚焦编辑态 & 长文本阅读折叠态（绝不用 hover 改变高度，彻底消除闪烁跳动）──
+  const [isFocused, setIsFocused] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+  const contentWrapRef = useRef<HTMLDivElement>(null);
 
   // ── 链接弹窗状态 ──
   const [showLinkDialog, setShowLinkDialog] = useState(false);
@@ -439,6 +440,18 @@ export function RichTextEditor({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenInitial, setFullscreenInitial] = useState('');
 
+  const openFullscreen = useCallback(() => {
+    if (!editor) return;
+    setFullscreenInitial(editor.getHTML());
+    setIsFullscreen(true);
+  }, [editor]);
+
+  useEffect(() => {
+    if (!actionsRef) return;
+    actionsRef.current = { openFullscreen };
+    return () => { actionsRef.current = null; };
+  }, [actionsRef, openFullscreen]);
+
   const toggleHeading = useCallback(() => {
     if (!editor) return;
     if (editor.isActive('heading', { level: 1 })) editor.chain().focus().toggleHeading({ level: 2 }).run();
@@ -453,6 +466,26 @@ export function RichTextEditor({
 
   const isSticky = variant === 'sticky';
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // 监测内容自然高度，决定阅读态是否需要柔和折叠（仅在 ResizeObserver / rAF 回调内更新）
+  useEffect(() => {
+    if (isSticky) return;
+    const el = contentWrapRef.current;
+    if (!el) return;
+    const check = () => {
+      setIsOverflowing(el.scrollHeight > COLLAPSE_HEIGHT_PX + 12);
+    };
+    const raf = requestAnimationFrame(check);
+    if (typeof ResizeObserver === 'undefined') {
+      return () => cancelAnimationFrame(raf);
+    }
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [isSticky, value, editor]);
 
   // 同步 editor 到模块级变量，供 ProseMirror 粘贴插件使用
   useEffect(() => { editorForPaste = editor; }, [editor]);
@@ -503,119 +536,169 @@ export function RichTextEditor({
 
   if (!editor) return null;
 
+  const showBottomToolbar = isFocused || showLinkDialog || showTableDialog;
+  const shouldCollapse = !isSticky && isOverflowing && !expanded && !showBottomToolbar;
+
   return (
     <div
       ref={containerRef}
+      onFocus={() => setIsFocused(true)}
+      onBlur={(e) => {
+        if (!containerRef.current?.contains(e.relatedTarget as Node | null)) {
+          setIsFocused(false);
+        }
+      }}
       className={cn(
-        'flex flex-col border rounded-[10px] overflow-hidden transition-colors min-h-[280px]',
-        'border-[#E5E7EB] dark:border-white/[0.07]',
-        'focus-within:ring-2 focus-within:ring-[#7C72F6]/30 focus-within:border-[#7C72F6]',
-        isSticky && 'border-white/[0.08] bg-white/[0.04]',
+        'flex flex-col border rounded-xl overflow-hidden transition-colors',
+        isSticky
+          ? (showBottomToolbar
+            ? '-mx-2.5 px-1.5 py-1 border-[var(--line-subtle)] bg-black/[0.025] dark:bg-white/[0.045]'
+            : '-mx-2.5 px-1.5 py-1 border-transparent bg-transparent hover:bg-black/[0.018] dark:hover:bg-white/[0.025]')
+          : (showBottomToolbar
+            ? 'border-[var(--line-strong)] bg-[var(--surface-elevated)]'
+            : 'border-[var(--line-hairline)] bg-[var(--surface-recessed)]/30 hover:border-[var(--line-subtle)]'),
       )}
     >
-      {/* ── 工具栏 ── */}
+      {/* ── 编辑区（自然高度无嵌套内滚；阅读态超长时柔和渐隐折叠） ── */}
       <div
-        className={cn(
-          'flex items-center gap-0.5 px-2 py-1.5 border-b flex-wrap',
-          'bg-[#F9FAFB] dark:bg-white/[0.02]',
-          'border-[#F3F4F6] dark:border-white/[0.06]',
-          isSticky && 'bg-white/[0.02] border-white/[0.06]',
-        )}
+        ref={contentWrapRef}
+        className={cn(shouldCollapse && 'max-h-[220px] overflow-hidden')}
+        style={
+          shouldCollapse
+            ? {
+                maskImage: 'linear-gradient(to bottom, #000 62%, transparent 100%)',
+                WebkitMaskImage: 'linear-gradient(to bottom, #000 62%, transparent 100%)',
+              }
+            : undefined
+        }
       >
-        {/* 格式组 */}
-        <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="粗体 (Ctrl+B)">
-          <Bold size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="斜体 (Ctrl+I)">
-          <Italic size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="下划线 (Ctrl+U)">
-          <UnderlineIcon size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive('strike')} title="删除线">
-          <Strikethrough size={14} />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
-        {/* 块级组 */}
-        <ToolbarButton onClick={toggleHeading} active={headingLevel > 0} title={`标题 ${headingLevel || ''}（点击切换 H1→H2→H3→正文）`}>
-          {headingLevel === 1 ? <Heading1 size={14} /> : headingLevel === 2 ? <Heading2 size={14} /> : headingLevel === 3 ? <Heading3 size={14} /> : <Pilcrow size={14} />}
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive('blockquote')} title="引用">
-          <Quote size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().toggleCode().run()} active={editor.isActive('code')} title="行内代码">
-          <Code size={14} />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
-        {/* 列表组 */}
-        <ToolbarButton onClick={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive('bulletList')} title="无序列表">
-          <List size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive('orderedList')} title="有序列表">
-          <ListOrdered size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="任务列表">
-          <CheckSquare size={14} />
-        </ToolbarButton>
-
-        <ToolbarDivider />
-
-        {/* 插入组 */}
-        <ToolbarButton onClick={openLinkDialog} active={editor.isActive('link')} title="链接">
-          <LinkIcon size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => toast.info('直接粘贴图片即可插入，或拖放图片到编辑区')} title="图片（Ctrl+V 粘贴）">
-          <ImageIcon size={14} />
-        </ToolbarButton>
-        <ToolbarButton onClick={() => setShowTableDialog(true)} title="插入表格（自定义行列）">
-          <TableIcon size={14} />
-        </ToolbarButton>
-
-        {/* 全屏按钮 */}
-        <div className="flex-1" />
-        <ToolbarDivider />
-        <ToolbarButton
-          onClick={() => { setFullscreenInitial(editor.getHTML()); setIsFullscreen(true); }}
-          title="全屏编辑"
-        >
-          <Maximize2 size={14} />
-        </ToolbarButton>
+        <EditorContent editor={editor} />
       </div>
 
-      {/* ── 表格专用工具栏（仅在表格中显示）── */}
-      {editor.isActive('table') && (
-        <div className={cn(
-          'flex items-center gap-0.5 px-2 py-1 border-b flex-wrap',
-          'bg-[#F0F0FF] dark:bg-[#7C72F6]/[0.06]',
-          'border-[#E5E7EB] dark:border-white/[0.06]',
-          isSticky && 'bg-white/[0.04] border-white/[0.06]',
-        )}>
-          <span className="text-[10px] font-semibold text-[#7C72F6] mr-1 shrink-0">表格</span>
-          <ToolbarDivider />
-          <ToolbarButton onClick={() => editor.chain().focus().addRowBefore().run()} title="上方插入行"><ArrowUp size={13} /></ToolbarButton>
-          <ToolbarButton onClick={() => editor.chain().focus().addRowAfter().run()} title="下方插入行"><ArrowDown size={13} /></ToolbarButton>
-          <ToolbarButton onClick={() => editor.chain().focus().addColumnBefore().run()} title="左侧插入列"><ArrowLeft size={13} /></ToolbarButton>
-          <ToolbarButton onClick={() => editor.chain().focus().addColumnAfter().run()} title="右侧插入列"><ArrowRight size={13} /></ToolbarButton>
-          <ToolbarDivider />
-          <ToolbarButton onClick={() => editor.chain().focus().deleteRow().run()} title="删除当前行"><SquareSlash size={13} /><span className="text-[10px] ml-0.5">行</span></ToolbarButton>
-          <ToolbarButton onClick={() => editor.chain().focus().deleteColumn().run()} title="删除当前列"><SquareSlash size={13} /><span className="text-[10px] ml-0.5">列</span></ToolbarButton>
-          <ToolbarDivider />
-          <ToolbarButton onClick={() => editor.chain().focus().deleteTable().run()} title="删除整个表格"><Trash2 size={13} className="text-red-400" /></ToolbarButton>
+      {/* ── 长描述阅读态展开 / 收起控件（放在 mask 容器外以保持清晰） ── */}
+      {shouldCollapse && (
+        <div className="-mt-8 mb-2 relative z-10 flex justify-center pointer-events-none">
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--surface-recessed)]/95 backdrop-blur-md border border-[var(--line-subtle)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--line-strong)] transition-colors cursor-pointer"
+          >
+            <span>展开全部</span>
+            <ChevronDown size={11.5} />
+          </button>
+        </div>
+      )}
+      {!isSticky && isOverflowing && expanded && !showBottomToolbar && (
+        <div className="px-3 pb-2 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            className="inline-flex items-center gap-0.5 text-[11px] px-2 py-0.5 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+          >
+            <span>收起</span>
+            <ChevronUp size={11.5} />
+          </button>
         </div>
       )}
 
-      {/* ── 编辑区 ── */}
-      <EditorContent editor={editor} />
+      {/* ── 底部轻工具栏（仅点击聚焦编辑时平滑展开，上方正文 0px 位移，鼠标划过 0 闪烁） ── */}
+      <div
+        className={cn(
+          'grid transition-[grid-template-rows,opacity] duration-150 ease-out',
+          showBottomToolbar ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+        )}
+      >
+        <div className="overflow-hidden">
+          {/* 表格专用行（仅光标在表格内时显示） */}
+          {editor.isActive('table') && (
+            <div className="flex items-center gap-0.5 px-2 py-1 border-t border-[var(--line-hairline)] bg-[var(--surface-recessed)]/75 flex-wrap">
+              <span className="text-[10px] font-semibold text-[var(--ink-secondary)] mr-1 shrink-0">表格</span>
+              <ToolbarDivider />
+              <ToolbarButton onClick={() => editor.chain().focus().addRowBefore().run()} title="上方插入行"><ArrowUp size={13} /></ToolbarButton>
+              <ToolbarButton onClick={() => editor.chain().focus().addRowAfter().run()} title="下方插入行"><ArrowDown size={13} /></ToolbarButton>
+              <ToolbarButton onClick={() => editor.chain().focus().addColumnBefore().run()} title="左侧插入列"><ArrowLeft size={13} /></ToolbarButton>
+              <ToolbarButton onClick={() => editor.chain().focus().addColumnAfter().run()} title="右侧插入列"><ArrowRight size={13} /></ToolbarButton>
+              <ToolbarDivider />
+              <ToolbarButton onClick={() => editor.chain().focus().deleteRow().run()} title="删除当前行"><SquareSlash size={13} /><span className="text-[10px] ml-0.5">行</span></ToolbarButton>
+              <ToolbarButton onClick={() => editor.chain().focus().deleteColumn().run()} title="删除当前列"><SquareSlash size={13} /><span className="text-[10px] ml-0.5">列</span></ToolbarButton>
+              <ToolbarDivider />
+              <ToolbarButton onClick={() => editor.chain().focus().deleteTable().run()} title="删除整个表格"><Trash2 size={13} className="text-[var(--signal-danger)]" /></ToolbarButton>
+            </div>
+          )}
+
+          {/* 精简主格式栏 */}
+          <div className="flex items-center gap-0.5 px-2 py-1 border-t border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50 flex-wrap">
+            <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="粗体 (Ctrl+B)">
+              <Bold size={13.5} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="斜体 (Ctrl+I)">
+              <Italic size={13.5} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="下划线 (Ctrl+U)">
+              <UnderlineIcon size={13.5} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().toggleStrike().run()} active={editor.isActive('strike')} title="删除线">
+              <Strikethrough size={13.5} />
+            </ToolbarButton>
+
+            <ToolbarDivider />
+
+            <ToolbarButton onClick={toggleHeading} active={headingLevel > 0} title={`标题 ${headingLevel || ''}（点击切换 H1→H2→H3→正文）`}>
+              {headingLevel === 1 ? <Heading1 size={13.5} /> : headingLevel === 2 ? <Heading2 size={13.5} /> : headingLevel === 3 ? <Heading3 size={13.5} /> : <Pilcrow size={13.5} />}
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().toggleBlockquote().run()} active={editor.isActive('blockquote')} title="引用">
+              <Quote size={13.5} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().toggleCode().run()} active={editor.isActive('code')} title="行内代码">
+              <Code size={13.5} />
+            </ToolbarButton>
+
+            <ToolbarDivider />
+
+            <ToolbarButton onClick={() => editor.chain().focus().toggleBulletList().run()} active={editor.isActive('bulletList')} title="无序列表">
+              <List size={13.5} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().toggleOrderedList().run()} active={editor.isActive('orderedList')} title="有序列表">
+              <ListOrdered size={13.5} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().toggleTaskList().run()} active={editor.isActive('taskList')} title="任务列表">
+              <CheckSquare size={13.5} />
+            </ToolbarButton>
+
+            <ToolbarDivider />
+
+            <ToolbarButton onClick={openLinkDialog} active={editor.isActive('link')} title="链接">
+              <LinkIcon size={13.5} />
+            </ToolbarButton>
+            <ToolbarButton onClick={() => setShowTableDialog(true)} title="插入表格（自定义行列）">
+              <TableIcon size={13.5} />
+            </ToolbarButton>
+
+            <div className="flex-1" />
+
+            <ToolbarButton onClick={openFullscreen} title="全屏编辑">
+              <Maximize2 size={13} />
+            </ToolbarButton>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                editor.commands.blur();
+                setIsFocused(false);
+              }}
+              className="ml-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-[var(--surface-recessed)] hover:bg-[var(--surface-hover)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+            >
+              完成
+            </button>
+          </div>
+        </div>
+      </div>
 
       {/* ── Bubble 菜单（选中文字时浮现）── */}
       <BubbleMenu editor={editor}
         shouldShow={({ editor: ed }) => !('node' in ed.state.selection)}
         tippyOptions={{ duration: 150, placement: 'top' }}
-        className="flex items-center gap-0.5 popover-surface border border-[#E5E7EB] dark:border-white/[0.10] rounded-lg shadow-lg px-1 py-1">
+        className="flex items-center gap-0.5 popover-surface border border-[var(--line-subtle)] rounded-lg shadow-[var(--popover-shadow)] px-1 py-1">
         <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="粗体"><Bold size={13} /></ToolbarButton>
         <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="斜体"><Italic size={13} /></ToolbarButton>
         <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="下划线"><UnderlineIcon size={13} /></ToolbarButton>
@@ -630,36 +713,36 @@ export function RichTextEditor({
       {/* ── 链接弹窗 ── */}
       {showLinkDialog && (
         <Portal>
-          <div className="fixed inset-0 z-[300] bg-black/40 flex items-center justify-center" onClick={() => setShowLinkDialog(false)}>
-            <div className="bg-white dark:bg-[#1e1e32] rounded-2xl shadow-2xl p-5 mx-4 max-w-[380px] w-full" onClick={(e) => e.stopPropagation()}>
-              <p className="text-sm text-[#111827] dark:text-white/90 mb-4 font-medium">插入链接</p>
+          <div className="fixed inset-0 z-[300] bg-[var(--scrim)] flex items-center justify-center" onClick={() => setShowLinkDialog(false)}>
+            <div className="popover-surface border border-[var(--line-subtle)] rounded-2xl shadow-[var(--popover-shadow)] p-5 mx-4 max-w-[380px] w-full" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[14px] text-[var(--ink-primary)] mb-4 font-semibold tracking-[-0.01em]">插入链接</p>
               <div className="space-y-3">
                 <div>
-                  <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">链接地址</label>
+                  <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">链接地址</label>
                   <input autoFocus value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') confirmLink(); if (e.key === 'Escape') setShowLinkDialog(false); }}
                     placeholder="https://..."
-                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6] placeholder:text-[#9CA3AF]" />
+                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] placeholder:text-[var(--ink-muted)] transition-colors" />
                 </div>
                 {linkNeedsText && (
                   <div>
-                    <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">显示文本</label>
+                    <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">显示文本</label>
                     <input value={linkText} onChange={(e) => setLinkText(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') confirmLink(); if (e.key === 'Escape') setShowLinkDialog(false); }}
                       placeholder="链接显示的文字"
-                      className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6] placeholder:text-[#9CA3AF]" />
+                      className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] placeholder:text-[var(--ink-muted)] transition-colors" />
                   </div>
                 )}
               </div>
-              <div className="flex justify-between items-center mt-4">
+              <div className="flex justify-between items-center mt-5">
                 <div>
                   {editor.isActive('link') && (
-                    <button onClick={removeLink} className="px-3 py-2 rounded-lg text-[12px] text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 transition-colors">移除链接</button>
+                    <button onClick={removeLink} className="px-3 py-1.5 rounded-lg text-[12px] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors">移除链接</button>
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <button onClick={() => setShowLinkDialog(false)} className="px-4 py-2 rounded-lg text-[13px] text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">取消</button>
-                  <button onClick={confirmLink} disabled={!linkUrl.trim()} className="px-4 py-2 rounded-lg text-[13px] bg-[#7C72F6] text-white hover:bg-[#6D63E6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium">确认</button>
+                  <button onClick={() => setShowLinkDialog(false)} className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
+                  <button onClick={confirmLink} disabled={!linkUrl.trim()} className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium pressable">确认</button>
                 </div>
               </div>
             </div>
@@ -670,26 +753,26 @@ export function RichTextEditor({
       {/* ── 表格弹窗 ── */}
       {showTableDialog && (
         <Portal>
-          <div className="fixed inset-0 z-[300] bg-black/40 flex items-center justify-center" onClick={() => setShowTableDialog(false)}>
-            <div className="bg-white dark:bg-[#1e1e32] rounded-2xl shadow-2xl p-5 mx-4 max-w-[300px] w-full" onClick={(e) => e.stopPropagation()}>
-              <p className="text-sm text-[#111827] dark:text-white/90 mb-4 font-medium">插入表格</p>
-              <div className="flex gap-3 mb-4">
+          <div className="fixed inset-0 z-[300] bg-[var(--scrim)] flex items-center justify-center" onClick={() => setShowTableDialog(false)}>
+            <div className="popover-surface border border-[var(--line-subtle)] rounded-2xl shadow-[var(--popover-shadow)] p-5 mx-4 max-w-[300px] w-full" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[14px] text-[var(--ink-primary)] mb-4 font-semibold tracking-[-0.01em]">插入表格</p>
+              <div className="flex gap-3 mb-5">
                 <div className="flex-1">
-                  <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">行数</label>
+                  <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">行数</label>
                   <input type="number" min={1} max={20} autoFocus value={tableRows} onChange={(e) => setTableRows(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') confirmTable(); if (e.key === 'Escape') setShowTableDialog(false); }}
-                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6]" />
+                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] tabular-nums transition-colors" />
                 </div>
                 <div className="flex-1">
-                  <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">列数</label>
+                  <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">列数</label>
                   <input type="number" min={1} max={10} value={tableCols} onChange={(e) => setTableCols(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') confirmTable(); if (e.key === 'Escape') setShowTableDialog(false); }}
-                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6]" />
+                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] tabular-nums transition-colors" />
                 </div>
               </div>
               <div className="flex justify-end gap-2">
-                <button onClick={() => setShowTableDialog(false)} className="px-4 py-2 rounded-lg text-[13px] text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">取消</button>
-                <button onClick={confirmTable} className="px-4 py-2 rounded-lg text-[13px] bg-[#7C72F6] text-white hover:bg-[#6D63E6] transition-colors font-medium">插入</button>
+                <button onClick={() => setShowTableDialog(false)} className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
+                <button onClick={confirmTable} className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] transition-colors font-medium pressable">插入</button>
               </div>
             </div>
           </div>
@@ -732,7 +815,7 @@ function FullscreenEditor({
     extensions,
     editorProps: {
       attributes: {
-        class: EDITOR_ATTRIBUTES('px-6 py-5 min-h-[60vh]'),
+        class: EDITOR_ATTRIBUTES('editor-fullscreen px-6 py-5 min-h-[60vh]'),
       },
     },
   });
@@ -808,18 +891,18 @@ function FullscreenEditor({
 
   return (
     <Portal>
-      <div className="fixed inset-0 z-[250] bg-white dark:bg-[#1e1e32] flex flex-col">
+      <div className="fixed inset-0 z-[250] flex flex-col" style={{ background: 'var(--surface-window)' }}>
         {/* 顶栏 */}
-        <div className="flex items-center justify-between px-4 py-2 border-b border-[#F3F4F6] dark:border-white/[0.06] shrink-0">
-          <span className="text-[13px] font-medium text-[#111827] dark:text-white/90">全屏编辑 · 描述</span>
+        <div className="flex items-center justify-between px-6 py-2.5 border-b border-[var(--line-hairline)] shrink-0">
+          <span className="text-[13px] font-medium text-[var(--ink-primary)] tracking-[-0.01em]">全屏编辑 · 描述</span>
           <button onClick={handleClose}
-            className="flex items-center gap-1.5 text-[12px] text-[#6B7280] hover:text-[#111827] dark:hover:text-white/90 px-3 py-1.5 rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">
-            <Minimize2 size={14} />退出全屏
+            className="flex items-center gap-1.5 text-[12px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] px-2.5 py-1.5 rounded-lg hover:bg-[var(--surface-hover)] transition-colors">
+            <Minimize2 size={13} />退出全屏
           </button>
         </div>
 
         {/* 工具栏 */}
-        <div className="flex items-center gap-0.5 px-3 py-1.5 border-b border-[#F3F4F6] dark:border-white/[0.06] bg-[#F9FAFB] dark:bg-white/[0.02] shrink-0">
+        <div className="flex items-center gap-0.5 px-5 py-1.5 border-b border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50 shrink-0">
           <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="粗体"><Bold size={14} /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="斜体"><Italic size={14} /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="下划线"><UnderlineIcon size={14} /></ToolbarButton>
@@ -842,8 +925,8 @@ function FullscreenEditor({
 
         {/* 表格工具栏 */}
         {editor.isActive('table') && (
-          <div className="flex items-center gap-0.5 px-3 py-1 border-b border-[#E5E7EB] dark:border-white/[0.06] bg-[#F0F0FF] dark:bg-[#7C72F6]/[0.06] shrink-0">
-            <span className="text-[10px] font-semibold text-[#7C72F6] mr-1">表格</span>
+          <div className="flex items-center gap-0.5 px-5 py-1 border-b border-[var(--line-hairline)] bg-[var(--surface-recessed)] shrink-0">
+            <span className="text-[10px] font-semibold text-[var(--ink-secondary)] mr-1">表格</span>
             <ToolbarDivider />
             <ToolbarButton onClick={() => editor.chain().focus().addRowBefore().run()} title="上方插入行"><ArrowUp size={13} /></ToolbarButton>
             <ToolbarButton onClick={() => editor.chain().focus().addRowAfter().run()} title="下方插入行"><ArrowDown size={13} /></ToolbarButton>
@@ -853,20 +936,22 @@ function FullscreenEditor({
             <ToolbarButton onClick={() => editor.chain().focus().deleteRow().run()} title="删除当前行"><SquareSlash size={13} /><span className="text-[10px] ml-0.5">行</span></ToolbarButton>
             <ToolbarButton onClick={() => editor.chain().focus().deleteColumn().run()} title="删除当前列"><SquareSlash size={13} /><span className="text-[10px] ml-0.5">列</span></ToolbarButton>
             <ToolbarDivider />
-            <ToolbarButton onClick={() => editor.chain().focus().deleteTable().run()} title="删除整个表格"><Trash2 size={13} className="text-red-400" /></ToolbarButton>
+            <ToolbarButton onClick={() => editor.chain().focus().deleteTable().run()} title="删除整个表格"><Trash2 size={13} className="text-[var(--signal-danger)]" /></ToolbarButton>
           </div>
         )}
 
         {/* 编辑区 */}
-        <div className="flex-1 overflow-y-auto">
-          <EditorContent editor={editor} />
+        <div className="flex-1 min-h-0 overflow-y-auto scroll-page">
+          <div className="max-w-[760px] mx-auto w-full py-4">
+            <EditorContent editor={editor} />
+          </div>
         </div>
 
         {/* BubbleMenu */}
         <BubbleMenu editor={editor}
           shouldShow={({ editor: ed }) => !('node' in ed.state.selection)}
           tippyOptions={{ duration: 150, placement: 'top' }}
-          className="flex items-center gap-0.5 popover-surface border border-[#E5E7EB] dark:border-white/[0.10] rounded-lg shadow-lg px-1 py-1">
+          className="flex items-center gap-0.5 popover-surface border border-[var(--line-subtle)] rounded-lg shadow-[var(--popover-shadow)] px-1 py-1">
           <ToolbarButton onClick={() => editor.chain().focus().toggleBold().run()} active={editor.isActive('bold')} title="粗体"><Bold size={13} /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleItalic().run()} active={editor.isActive('italic')} title="斜体"><Italic size={13} /></ToolbarButton>
           <ToolbarButton onClick={() => editor.chain().focus().toggleUnderline().run()} active={editor.isActive('underline')} title="下划线"><UnderlineIcon size={13} /></ToolbarButton>
@@ -882,33 +967,33 @@ function FullscreenEditor({
       {/* 链接弹窗 */}
       {showLinkDialog && (
         <Portal>
-          <div className="fixed inset-0 z-[350] bg-black/40 flex items-center justify-center" onClick={() => setShowLinkDialog(false)}>
-            <div className="bg-white dark:bg-[#1e1e32] rounded-2xl shadow-2xl p-5 mx-4 max-w-[380px] w-full" onClick={(e) => e.stopPropagation()}>
-              <p className="text-sm text-[#111827] dark:text-white/90 mb-4 font-medium">插入链接</p>
+          <div className="fixed inset-0 z-[350] bg-[var(--scrim)] flex items-center justify-center" onClick={() => setShowLinkDialog(false)}>
+            <div className="popover-surface border border-[var(--line-subtle)] rounded-2xl shadow-[var(--popover-shadow)] p-5 mx-4 max-w-[380px] w-full" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[14px] text-[var(--ink-primary)] mb-4 font-semibold tracking-[-0.01em]">插入链接</p>
               <div className="space-y-3">
                 <div>
-                  <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">链接地址</label>
+                  <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">链接地址</label>
                   <input autoFocus value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') confirmLink(); if (e.key === 'Escape') setShowLinkDialog(false); }}
                     placeholder="https://..."
-                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6] placeholder:text-[#9CA3AF]" />
+                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] placeholder:text-[var(--ink-muted)] transition-colors" />
                 </div>
                 {linkNeedsText && (
                   <div>
-                    <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">显示文本</label>
+                    <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">显示文本</label>
                     <input value={linkText} onChange={(e) => setLinkText(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') confirmLink(); if (e.key === 'Escape') setShowLinkDialog(false); }}
                       placeholder="链接显示的文字"
-                      className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6] placeholder:text-[#9CA3AF]" />
+                      className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] placeholder:text-[var(--ink-muted)] transition-colors" />
                   </div>
                 )}
               </div>
-              <div className="flex justify-end items-center mt-4 gap-2">
+              <div className="flex justify-end items-center mt-5 gap-2">
                 <button onClick={() => { editor?.chain().focus().extendMarkRange('link').unsetLink().run(); setShowLinkDialog(false); }}
-                  className="px-3 py-2 rounded-lg text-[12px] text-[#EF4444] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 transition-colors">移除链接</button>
+                  className="px-3 py-1.5 rounded-lg text-[12px] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors">移除链接</button>
                 <div className="flex-1" />
-                <button onClick={() => setShowLinkDialog(false)} className="px-4 py-2 rounded-lg text-[13px] text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">取消</button>
-                <button onClick={confirmLink} disabled={!linkUrl.trim()} className="px-4 py-2 rounded-lg text-[13px] bg-[#7C72F6] text-white hover:bg-[#6D63E6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium">确认</button>
+                <button onClick={() => setShowLinkDialog(false)} className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
+                <button onClick={confirmLink} disabled={!linkUrl.trim()} className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium pressable">确认</button>
               </div>
             </div>
           </div>
@@ -918,26 +1003,26 @@ function FullscreenEditor({
       {/* 表格弹窗 */}
       {showTableDialog && (
         <Portal>
-          <div className="fixed inset-0 z-[350] bg-black/40 flex items-center justify-center" onClick={() => setShowTableDialog(false)}>
-            <div className="bg-white dark:bg-[#1e1e32] rounded-2xl shadow-2xl p-5 mx-4 max-w-[300px] w-full" onClick={(e) => e.stopPropagation()}>
-              <p className="text-sm text-[#111827] dark:text-white/90 mb-4 font-medium">插入表格</p>
-              <div className="flex gap-3 mb-4">
+          <div className="fixed inset-0 z-[350] bg-[var(--scrim)] flex items-center justify-center" onClick={() => setShowTableDialog(false)}>
+            <div className="popover-surface border border-[var(--line-subtle)] rounded-2xl shadow-[var(--popover-shadow)] p-5 mx-4 max-w-[300px] w-full" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[14px] text-[var(--ink-primary)] mb-4 font-semibold tracking-[-0.01em]">插入表格</p>
+              <div className="flex gap-3 mb-5">
                 <div className="flex-1">
-                  <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">行数</label>
+                  <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">行数</label>
                   <input type="number" min={1} max={20} autoFocus value={tableRows} onChange={(e) => setTableRows(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') confirmTable(); if (e.key === 'Escape') setShowTableDialog(false); }}
-                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6]" />
+                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] tabular-nums transition-colors" />
                 </div>
                 <div className="flex-1">
-                  <label className="text-[11px] font-medium text-[#6B7280] mb-1 block">列数</label>
+                  <label className="text-[11px] font-medium text-[var(--ink-secondary)] mb-1 block">列数</label>
                   <input type="number" min={1} max={10} value={tableCols} onChange={(e) => setTableCols(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter') confirmTable(); if (e.key === 'Escape') setShowTableDialog(false); }}
-                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-white/[0.07] bg-[#F9FAFB] dark:bg-white/[0.03] text-[#111827] dark:text-white/90 outline-none focus:ring-2 focus:ring-[#7C72F6]/30 focus:border-[#7C72F6]" />
+                    className="w-full text-[13px] px-3 py-2 rounded-lg border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] tabular-nums transition-colors" />
                 </div>
               </div>
               <div className="flex justify-end gap-2">
-                <button onClick={() => setShowTableDialog(false)} className="px-4 py-2 rounded-lg text-[13px] text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">取消</button>
-                <button onClick={confirmTable} className="px-4 py-2 rounded-lg text-[13px] bg-[#7C72F6] text-white hover:bg-[#6D63E6] transition-colors font-medium">插入</button>
+                <button onClick={() => setShowTableDialog(false)} className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
+                <button onClick={confirmTable} className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] transition-colors font-medium pressable">插入</button>
               </div>
             </div>
           </div>

@@ -1,16 +1,20 @@
 import { useState, useEffect, useRef, useCallback, useMemo, Suspense, lazy } from 'react';
-import { useTask, useUpdateTask, useDeleteTask, useCreateTask, useToggleMyDay } from '../../hooks/useTasks';
+import { useTask, useUpdateTask, useDeleteTask, useCreateTask, useToggleMyDay, useTaskReminders } from '../../hooks/useTasks';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useTags } from '../../hooks/useTags';
 import { useTaskNotes, useToggleTaskNote } from '../../hooks/useTaskNotes';
 import { useUIStore } from '../../stores/uiStore';
-import { todayISO, isOverdue, formatLocalTime } from '../../lib/date';
+import { todayISO, isOverdue, formatLocalTime, getReminderPresets, getReminderLabel } from '../../lib/date';
 import { cn } from '../../lib/cn';
-import { queryKeys } from '../../lib/queryKeys';
+import { queryKeys, invalidateReminders } from '../../lib/queryKeys';
+import { getRepositories } from '../../domain/repositories/current';
 import type { Task, UpdateTaskInput } from '../../types/task';
 import type { Tag as TagType } from '../../types/tag';
-import { Trash2, Tag, Flag, Sun, SunDim, Pin, X, Check, SlidersHorizontal, AlignLeft, ListChecks, Activity, Plus, Timer, Sparkles, PenLine, MoreHorizontal, ChevronDown, StickyNote, Bell, Repeat } from 'lucide-react';
+import {
+  Trash2, Tag, Flag, Sun, SunDim, Pin, X, Check, AlignLeft, ListChecks,
+  Plus, Timer, Sparkles, PenLine, StickyNote, Bell, Maximize2,
+} from 'lucide-react';
 import { usePomodoroStore } from '../../stores/pomodoroStore';
 import { RecurrencePicker } from '../shared/RecurrencePicker';
 import { DatePicker } from '../shared/DatePicker';
@@ -25,20 +29,21 @@ import { usePolishStore } from '../../stores/polishStore';
 import { useBreakdownStore } from '../../stores/breakdownStore';
 import { ProgressTab } from './progress/ProgressTab';
 import { useProgressOverview } from '../../hooks/useProgress';
-import { useTaskReminders } from '../../hooks/useTasks';
+import { useScrollShadow } from '../../hooks/useScrollState';
 import { toast } from 'sonner';
-import { hexToRgba, PRIORITY_HEX, priorityLabels } from '../../lib/priority';
+import { PRIORITY_HEX, priorityLabels } from '../../lib/priority';
+
+import type { RichTextEditorActions } from '../shared/RichTextEditor';
 
 const RichTextEditor = lazy(() => import('../shared/RichTextEditor').then((m) => ({ default: m.RichTextEditor })));
 
-
-const priorityConfig: Record<number, { label: string; color: string; bg: string }> = {
-  0: { label: '无', color: 'text-[#6B7280]', bg: 'bg-[#F3F4F6] dark:bg-white/[0.06]' },
-  1: { label: '低', color: 'text-[#3B82F6]', bg: 'bg-[#EFF6FF] dark:bg-[#172554]' },
-  2: { label: '中', color: 'text-[#F59E0B]', bg: 'bg-[#FFFBEB] dark:bg-[#451A03]' },
-  3: { label: '高', color: 'text-[#F97316]', bg: 'bg-[#FFF7ED] dark:bg-[#431407]' },
-  4: { label: '紧急', color: 'text-[#EF4444]', bg: 'bg-[#FEF2F2] dark:bg-[#450A0A]' },
-};
+const priorityOptions: { level: number; label: string; color: string }[] = [
+  { level: 0, label: '无', color: 'var(--ink-tertiary)' },
+  { level: 1, label: '低', color: PRIORITY_HEX[1] },
+  { level: 2, label: '中', color: PRIORITY_HEX[2] },
+  { level: 3, label: '高', color: PRIORITY_HEX[3] },
+  { level: 4, label: '紧急', color: PRIORITY_HEX[4] },
+];
 
 const tagsEqual = (a: string[], b: string[]) => a.length === b.length && a.every((t) => b.includes(t));
 
@@ -55,90 +60,376 @@ interface LocalState {
   is_completed: boolean;
 }
 
+/** 14px 微型圆环进度胶囊：紧贴「子任务」标题右侧，全部完成时转为柔和绿 */
+function MiniProgressRing({ done, total }: { done: number; total: number }) {
+  const r = 5.5;
+  const circumference = 2 * Math.PI * r;
+  const ratio = total > 0 ? done / total : 0;
+  const dashOffset = circumference * (1 - ratio);
+  const allDone = total > 0 && done === total;
+
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums transition-colors',
+        allDone
+          ? 'bg-[var(--signal-success-soft)] text-[var(--signal-success)]'
+          : 'bg-[var(--surface-recessed)] text-[var(--ink-secondary)]',
+      )}
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" className="shrink-0" aria-hidden="true">
+        <circle cx="7" cy="7" r={r} fill="none" stroke="currentColor" strokeOpacity={0.22} strokeWidth={1.8} />
+        <circle
+          cx="7"
+          cy="7"
+          r={r}
+          fill="none"
+          stroke={allDone ? 'var(--signal-success)' : 'var(--action-primary)'}
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeDasharray={circumference.toFixed(2)}
+          strokeDashoffset={dashOffset.toFixed(2)}
+          transform="rotate(-90 7 7)"
+          style={{ transition: 'stroke-dashoffset 240ms ease' }}
+        />
+      </svg>
+      <span>{done}/{total}</span>
+    </span>
+  );
+}
+
 function EditableSubtaskTitle({ child }: { child: { id: string; title: string; is_completed: boolean } }) {
   const updateTask = useUpdateTask();
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(child.title);
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (editing) { setTimeout(() => { ref.current?.focus(); ref.current?.select(); }, 0); } }, [editing]);
-  if (editing) return (
-    <input ref={ref} value={val} onChange={(e) => setVal(e.target.value)}
-      onKeyDown={(e) => { if (e.key === 'Enter') { const t = val.trim(); if (t && t !== child.title) updateTask.mutate({ id: child.id, title: t }); setEditing(false); } if (e.key === 'Escape') setEditing(false); }}
-      onBlur={() => setEditing(false)}
-      className="flex-1 text-[13px] px-1 py-0.5 rounded bg-[#F3F4F6] dark:bg-white/[0.08] outline-none ring-1 ring-[#7C72F6]/40 text-[#111827] dark:text-white/90" />
-  );
+  useEffect(() => {
+    if (editing) {
+      setTimeout(() => {
+        ref.current?.focus();
+        ref.current?.select();
+      }, 0);
+    }
+  }, [editing]);
+  if (editing) {
+    return (
+      <input
+        ref={ref}
+        value={val}
+        onChange={(e) => setVal(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            const t = val.trim();
+            if (t && t !== child.title) updateTask.mutate({ id: child.id, title: t });
+            setEditing(false);
+          }
+          if (e.key === 'Escape') setEditing(false);
+        }}
+        onBlur={() => setEditing(false)}
+        className="flex-1 text-[12.5px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] outline-none ring-1 ring-[var(--accent-ring)] text-[var(--ink-primary)]"
+      />
+    );
+  }
   return (
-    <span className={cn('text-[13px] flex-1 truncate cursor-text', child.is_completed && 'line-through text-[#9CA3AF]', !child.is_completed && 'text-[#111827] dark:text-white/90')}
-      onClick={() => { setVal(child.title); setEditing(true); }} title="点击编辑标题">{child.title}</span>
+    <span
+      className={cn(
+        'text-[12.5px] flex-1 truncate cursor-text leading-[1.45]',
+        child.is_completed ? 'line-through text-[var(--ink-muted)]' : 'text-[var(--ink-subtask)]',
+      )}
+      onClick={() => {
+        setVal(child.title);
+        setEditing(true);
+      }}
+      title="点击编辑标题"
+    >
+      {child.title}
+    </span>
   );
 }
 
-/** 详情面板子任务行:标题+描述纵向排布,行尾 hover 出现编辑描述图标与删除按钮。 */
+/** 详情面板子任务行:极简发丝分割无卡片盒,hover 操作前置以防止日期胶囊抖动。 */
 function DetailSubtaskRow({ child, onToggle, onDelete }: { child: Task; onToggle: () => void; onDelete: () => void }) {
   const [descEditing, setDescEditing] = useState(false);
+  const subOverdue = !child.is_completed && !child.is_suspended && !child.is_abandoned && isOverdue(child.due_date);
   return (
-    <div className={cn('flex items-center gap-2.5 px-3 py-2 rounded-[10px] border transition-colors group',
-      child.is_completed
-        ? 'bg-[#FAFAFA] dark:bg-white/[0.02] border-[#F3F4F6] dark:border-white/[0.04]'
-        : 'bg-white dark:bg-[#1e1e32] border-[#F3F4F6] dark:border-white/[0.06] hover:border-[#E5E7EB] dark:hover:border-white/[0.08]')}>
-      <button onClick={onToggle}
-        className={cn('w-[18px] h-[18px] rounded-full border-[2px] flex items-center justify-center flex-shrink-0 transition-colors',
-          child.is_completed ? 'bg-[#7C72F6] border-[#7C72F6] text-white' : 'border-[#D1D5DB] hover:border-[#7C72F6]')}>
-        {child.is_completed && <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-      </button>
-      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-        <EditableSubtaskTitle child={child} />
-        <SubtaskDescription taskId={child.id} description={child.description} editing={descEditing} onEditingChange={setDescEditing} />
+    <div className="border-b border-[var(--line-subtask)] last:border-b-0 py-0.5">
+      <div className={cn('flex items-start gap-2.5 py-2 px-2 -mx-2 rounded-lg hover:bg-[var(--surface-hover)] transition-colors group', child.is_completed && 'opacity-65')}>
+        <button
+          onClick={onToggle}
+          className={cn(
+            'w-[15px] h-[15px] mt-[2.5px] rounded-full border-[1.5px] flex items-center justify-center flex-shrink-0 transition-colors pressable',
+            child.is_completed
+              ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
+              : subOverdue
+                ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+                : 'border-[var(--line-strong)]/80 hover:border-[var(--ink-primary)]',
+          )}
+        >
+          {child.is_completed && (
+            <svg width="9" height="9" viewBox="0 0 12 12" fill="none">
+              <path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </button>
+        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+          <EditableSubtaskTitle child={child} />
+          <SubtaskDescription taskId={child.id} description={child.description} editing={descEditing} onEditingChange={setDescEditing} />
+        </div>
+        <div className="flex items-center gap-1 shrink-0 pt-0.5">
+          {/* Hover-only secondary ops placed before persistent date pill so date never jumps */}
+          <button
+            onClick={() => setDescEditing(true)}
+            title="编辑描述"
+            className="shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-opacity"
+          >
+            <AlignLeft size={12} />
+          </button>
+          {!child.due_date && (
+            <SubtaskDateChip
+              child={child}
+              emptyTriggerClassName="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+            />
+          )}
+          <button
+            onClick={onDelete}
+            aria-label="删除子任务"
+            className="shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--ink-tertiary)] hover:text-[var(--signal-danger)] transition-opacity"
+          >
+            <X size={12} />
+          </button>
+          {child.due_date && (
+            <>
+              <SubtaskDateChip child={child} />
+              <SubtaskReminderButton child={child} />
+            </>
+          )}
+        </div>
       </div>
-      <SubtaskDateChip child={child} />
-      <SubtaskReminderButton child={child} />
-      <button onClick={() => setDescEditing(true)} title="编辑描述"
-        className={cn('shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 transition-all',
-          child.description ? 'text-[#7C72F6] hover:bg-[#7C72F6]/[0.08]' : 'text-[#9CA3AF] hover:text-[#6B7280]')}>
-        <AlignLeft size={12} />
-      </button>
-      <button onClick={onDelete} aria-label="删除子任务"
-        className="shrink-0 p-0.5 rounded opacity-0 group-hover:opacity-100 text-[#9CA3AF] hover:text-[#EF4444] transition-all">
-        <X size={12} />
-      </button>
     </div>
   );
 }
 
+/** 内联新建子任务：闲置时安静单行，点击展开后支持一步设置标题 + 截止时间 + 提醒 */
 function SubtasksAddForm({ taskId, parentTaskId }: { taskId: string; parentTaskId: string }) {
   const createTask = useCreateTask();
   const queryClient = useQueryClient();
+  const [expanded, setExpanded] = useState(false);
   const [title, setTitle] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [reminderOffset, setReminderOffset] = useState('');
+  const [openRemMenu, setOpenRemMenu] = useState(false);
+  const [remPos, setRemPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
+  const remBtnRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const resetForm = (keepOpen: boolean) => {
+    setTitle('');
+    setDueDate('');
+    setReminderOffset('');
+    setOpenRemMenu(false);
+    setExpanded(keepOpen);
+    if (keepOpen) {
+      setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  };
 
   const handleAdd = () => {
     const t = title.trim();
     if (!t) return;
-    createTask.mutate({ title: t, parent_task_id: taskId }, {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(parentTaskId || taskId) });
-        setTitle('');
-        inputRef.current?.focus();
+    const pickedDue = dueDate;
+    const pickedOffset = reminderOffset;
+    createTask.mutate(
+      { title: t, parent_task_id: taskId, due_date: pickedDue || undefined },
+      {
+        onSuccess: async (created) => {
+          if (pickedOffset && pickedDue && created?.id) {
+            try {
+              await getRepositories().reminders.create({
+                taskId: created.id,
+                offset: pickedOffset,
+                dueDate: pickedDue,
+              });
+              invalidateReminders(queryClient);
+            } catch {
+              toast.error('子任务已创建，但提醒添加失败');
+            }
+          }
+          queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(parentTaskId || taskId) });
+          resetForm(true);
+        },
       },
-    });
+    );
   };
 
-  return (
-    <div className="flex items-center gap-2">
-      <input ref={inputRef} value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }}
-        placeholder="添加子任务..."
-        className="flex-1 text-[13px] px-3 py-1.5 rounded-lg border border-dashed border-[#D1D5DB] dark:border-white/[0.10] bg-transparent outline-none focus:border-[#7C72F6] text-[#111827] dark:text-white/90 placeholder:text-[#9CA3AF]" />
-      <button onClick={handleAdd} disabled={!title.trim()}
-        className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-[#7C72F6] text-white hover:bg-[#6C63E6] disabled:opacity-40 disabled:cursor-not-allowed transition-all">
-        <Plus size={14} style={{ strokeWidth: 2.5 }} />
+  const toggleRemMenu = () => {
+    const rect = remBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const popH = 220;
+      const popW = 196;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      setRemPos(spaceBelow >= popH + 8
+        ? { top: rect.bottom + 6, left }
+        : { bottom: window.innerHeight - rect.top + 6, left });
+    }
+    setOpenRemMenu((prev) => !prev);
+  };
+
+  if (!expanded) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setExpanded(true);
+          setTimeout(() => inputRef.current?.focus(), 0);
+        }}
+        className="w-full text-left flex items-center gap-2 px-2 py-2 -mx-2 mt-1 rounded-lg text-[12.5px] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+      >
+        <Plus size={13.5} className="shrink-0 opacity-80" />
+        <span>添加子任务（可顺手设截止时间与提醒）...</span>
       </button>
+    );
+  }
+
+  const presetEntries = Object.entries(getReminderPresets());
+
+  return (
+    <div className="rounded-xl p-2.5 mt-2 space-y-2 bg-[var(--surface-recessed)]/50 border border-[var(--line-strong)] transition-colors">
+      <div className="flex items-center gap-2">
+        <span className="w-[15px] h-[15px] rounded-full border-[1.5px] border-[var(--line-strong)] shrink-0" />
+        <input
+          ref={inputRef}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleAdd();
+            }
+            if (e.key === 'Escape') resetForm(false);
+          }}
+          placeholder="输入子任务标题，按 Enter 快速添加..."
+          className="flex-1 text-[13px] py-0.5 bg-transparent outline-none text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+        />
+      </div>
+
+      <div className="pl-[23px] flex flex-wrap items-center gap-1.5">
+        <DatePicker
+          value={dueDate}
+          onChange={(val) => {
+            setDueDate(val);
+            if (!val) setReminderOffset('');
+          }}
+          showTime
+          iconOnly="label"
+          placeholder="截止时间"
+          hoverClear
+        />
+
+        <div className="relative">
+          <button
+            ref={remBtnRef}
+            type="button"
+            onClick={toggleRemMenu}
+            className={cn(
+              'group/chip inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md transition-colors cursor-pointer',
+              reminderOffset
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] font-medium'
+                : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+            )}
+          >
+            <Bell size={12} />
+            <span>{reminderOffset ? getReminderLabel(reminderOffset) : '提醒'}</span>
+            {reminderOffset && (
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label="清除子任务提醒"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setReminderOffset('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.stopPropagation();
+                    setReminderOffset('');
+                  }
+                }}
+                className="inline-flex items-center justify-center overflow-hidden w-0 opacity-0 group-hover/chip:w-3 group-hover/chip:opacity-70 hover:!opacity-100 transition-all duration-150"
+              >
+                <X size={11} />
+              </span>
+            )}
+          </button>
+
+          {openRemMenu && (
+            <Portal>
+              <div className="fixed inset-0 z-[260]" onClick={() => setOpenRemMenu(false)} aria-hidden="true" />
+              <div
+                className="fixed z-[270] popover-surface border rounded-xl shadow-[var(--popover-shadow)] p-2 w-[204px] space-y-1.5"
+                style={remPos ?? {}}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="text-[10.5px] px-1 text-[var(--ink-tertiary)]">
+                  {dueDate ? '选择提醒时间' : '选提醒将自动附带今日 09:00'}
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {presetEntries.map(([key, { label }]) => {
+                    const active = reminderOffset === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          if (!dueDate) setDueDate(`${todayISO()} 09:00`);
+                          setReminderOffset(key);
+                          setOpenRemMenu(false);
+                        }}
+                        className={cn(
+                          'px-2 py-1.5 rounded-lg text-[11.5px] text-left transition-colors cursor-pointer truncate',
+                          active
+                            ? 'bg-[var(--action-primary)] text-[var(--action-primary-ink)] font-medium'
+                            : 'bg-[var(--surface-recessed)]/80 text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)]',
+                        )}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </Portal>
+          )}
+        </div>
+
+        <div className="flex-1" />
+
+        <button
+          type="button"
+          onClick={() => resetForm(false)}
+          className="px-2 py-1 rounded-md text-[12px] text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          onClick={handleAdd}
+          disabled={!title.trim()}
+          className={cn(
+            'px-2.5 py-1 rounded-md text-[12px] font-medium transition-colors pressable',
+            title.trim()
+              ? 'bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] cursor-pointer'
+              : 'bg-[var(--surface-recessed)] text-[var(--ink-muted)] cursor-not-allowed',
+          )}
+        >
+          添加
+        </button>
+      </div>
     </div>
   );
 }
 
-export function TaskDetail() {
+export function TaskDetail({ hasExternalClose, compactTop }: { hasExternalClose?: boolean; compactTop?: boolean } = {}) {
   const selectedTaskId = useUIStore((s) => s.selectedTaskId);
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
   const { data: detail, isLoading } = useTask(selectedTaskId);
@@ -165,8 +456,11 @@ export function TaskDetail() {
   const [openTag, setOpenTag] = useState(false);
   const [priorityPos, setPriorityPos] = useState<{ top: number; left: number } | null>(null);
   const [tagPos, setTagPos] = useState<{ top: number; left: number } | null>(null);
+  const [reminderPos, setReminderPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   const priorityBtnRef = useRef<HTMLElement>(null);
   const tagBtnRef = useRef<HTMLElement>(null);
+  const reminderBtnRef = useRef<HTMLButtonElement>(null);
+  const editorActionsRef = useRef<RichTextEditorActions | null>(null);
 
   useEffect(() => { if (detail) taskRef.current = detail.task; });
 
@@ -175,11 +469,18 @@ export function TaskDetail() {
       queryClient.refetchQueries({ queryKey: queryKeys.tasks.detail(selectedTaskId) });
     }
   }, [selectedTaskId, queryClient]);
+
   useEffect(() => {
     if (detail && selectedTaskId) {
-      const server = { title: detail.task.title, description: detail.task.description, priority: detail.task.priority,
-        due_date: detail.task.due_date || '', tag_ids: detail.task.tag_ids || [],
-        recurrence: detail.task.recurrence || '', is_completed: detail.task.is_completed };
+      const server = {
+        title: detail.task.title,
+        description: detail.task.description,
+        priority: detail.task.priority,
+        due_date: detail.task.due_date || '',
+        tag_ids: detail.task.tag_ids || [],
+        recurrence: detail.task.recurrence || '',
+        is_completed: detail.task.is_completed,
+      };
       // 使用函数式更新，在运行时保留本地已修改但尚未保存的字段，
       // 防止异步 doSave 返回后旧服务器数据覆盖用户新输入（快速连续选择时的回弹问题）
       setLocal((prev) => {
@@ -198,9 +499,6 @@ export function TaskDetail() {
         }
         return merged as unknown as LocalState;
       });
-      // 🔍 诊断：记录服务器返回的描述
-      const hasImg = /<img[^>]+src="data:/.test(server.description);
-      console.log(`[LOAD] server desc len=${server.description.length} hasImg=${hasImg} content="${server.description.slice(0, 80)}"`);
       originalRef.current = server;
     }
   }, [detail?.task.id, detail?.task.updated_at, selectedTaskId]);
@@ -222,12 +520,13 @@ export function TaskDetail() {
   const doSave = useCallback((currentLocal: LocalState) => {
     const input = buildSaveInput(currentLocal);
     if (!input) return;
-    mutateRef.current(input, { onSuccess: () => { originalRef.current = currentLocal; }, onError: () => { toast.error('保存失败'); } });
+    mutateRef.current(input, {
+      onSuccess: () => { originalRef.current = currentLocal; },
+      onError: () => { toast.error('保存失败'); },
+    });
   }, [buildSaveInput]);
 
   // 可等待的立即保存:AI 拆解等外部能力在生成前必须确认当前编辑已落库。
-  // mutate 的回调在组件卸载后不会触发(TanStack 语义),必须带超时兜底,
-  // 否则保存挂起会把 AI 会话永远卡在"生成中"且无后端请求。
   const flushSave = useCallback(async (): Promise<void> => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -255,28 +554,37 @@ export function TaskDetail() {
   useEffect(() => {
     if (!local || !originalRef.current) return;
     const orig = originalRef.current;
-    const hasChanges = local.title !== orig.title || local.description !== orig.description || local.priority !== orig.priority || local.due_date !== orig.due_date ||
-      !tagsEqual(local.tag_ids, orig.tag_ids) || local.recurrence !== orig.recurrence;
+    const hasChanges =
+      local.title !== orig.title ||
+      local.description !== orig.description ||
+      local.priority !== orig.priority ||
+      local.due_date !== orig.due_date ||
+      !tagsEqual(local.tag_ids, orig.tag_ids) ||
+      local.recurrence !== orig.recurrence;
     if (!hasChanges) return;
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => { saveTimerRef.current = null; doSave(local); }, 800);
-    return () => { if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; doSave(local); } };
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        doSave(local);
+      }
+    };
   }, [local, doSave]);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showPolish, setShowPolish] = useState(false);
+  const [remindersPopover, setRemindersPopover] = useState<{ taskId: string | null; open: boolean }>({ taskId: null, open: false });
+  const openReminders = remindersPopover.taskId === selectedTaskId ? remindersPopover.open : false;
+  const setOpenReminders = (open: boolean) => setRemindersPopover({ taskId: selectedTaskId, open });
+
   // 双页签:普通选中任务默认内容页;仅显式切换时进入进展记录,切换任务回到默认
-  // (用"任务+页签"成对状态派生重置,不在 effect 里 setState)
   const [tabState, setTabState] = useState<{ taskId: string | null; tab: 'content' | 'progress' }>({ taskId: null, tab: 'content' });
   const activeTab = tabState.taskId === selectedTaskId ? tabState.tab : 'content';
   const setActiveTab = (tab: 'content' | 'progress') => setTabState({ taskId: selectedTaskId, tab });
-  const [showMoreAttrs, setShowMoreAttrs] = useState(false);
-  const [showMoreActions, setShowMoreActions] = useState(false);
-  const [moreActionsPos, setMoreActionsPos] = useState<{ top: number; left: number } | null>(null);
-  const moreActionsBtnRef = useRef<HTMLButtonElement>(null);
-  // AI 会话状态:生成中的请求自动展开面板(重新进入详情可见进度);
-  // 用户手动关闭时记下该请求 id,同一请求不再强制展开,新一代请求恢复自动展开
+
   const polishSession = usePolishStore((s) => s.sessions[selectedTaskId ?? '']);
   const breakdownSession = useBreakdownStore((s) => s.sessions[selectedTaskId ?? '']);
   const [dismissedPolishId, setDismissedPolishId] = useState<string | null>(null);
@@ -296,7 +604,9 @@ export function TaskDetail() {
     if (breakdownSession?.requestId) setDismissedBreakdownId(breakdownSession.requestId);
   };
 
-  const update = (patch: Partial<LocalState>) => { setLocal((prev) => (prev ? { ...prev, ...patch } : null)); };
+  const update = (patch: Partial<LocalState>) => {
+    setLocal((prev) => (prev ? { ...prev, ...patch } : null));
+  };
 
   // Hooks 必须在所有条件 return 之前调用
   const tagMap = useMemo(() => {
@@ -306,23 +616,12 @@ export function TaskDetail() {
   const pomodoroActive = usePomodoroStore((s) => s.isRunning && s.taskId === selectedTaskId);
   const { data: taskReminders } = useTaskReminders(detail?.task.id ?? null);
   const { data: progressOverview } = useProgressOverview(detail?.task.id ?? undefined);
+  const { scrollRef, scrolled, onScroll, resetScroll } = useScrollShadow();
   const reminderCount = (taskReminders ?? []).length;
-  const recurrenceLabel = useMemo(() => {
-    const raw = local?.recurrence ?? '';
-    if (!raw) return null;
-    try {
-      const parsed = JSON.parse(raw) as { type?: string; interval?: number };
-      const names: Record<string, string> = { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' };
-      const base = names[parsed.type ?? ''] ?? '重复';
-      return parsed.interval && parsed.interval > 1 ? `${base}×${parsed.interval}` : base;
-    } catch {
-      return '重复';
-    }
-  }, [local?.recurrence]);
 
   if (!selectedTaskId) return null;
-  if (isLoading) return <p className="text-sm text-[#9CA3AF] py-8 text-center">加载中...</p>;
-  if (!detail || !local) return <p className="text-sm text-[#9CA3AF] py-8 text-center">未找到任务</p>;
+  if (isLoading) return <p className="text-[13px] text-[var(--ink-tertiary)] py-12 text-center">加载中...</p>;
+  if (!detail || !local) return <p className="text-[13px] text-[var(--ink-tertiary)] py-12 text-center">未找到任务</p>;
 
   const { task, children } = detail;
 
@@ -342,19 +641,33 @@ export function TaskDetail() {
       onSuccess: () => {
         toast.success(
           () => (
-            <span>任务已删除 &middot; <button onClick={async () => {
-              const parent = await createTask.mutateAsync({
-                title: deletedTask.title, description: deletedTask.description,
-                priority: deletedTask.priority, due_date: deletedTask.due_date || undefined,
-                tag_ids: deletedTask.tag_ids,
-                parent_task_id: deletedTask.parent_task_id || undefined,
-                recurrence: deletedTask.recurrence || undefined,
-              });
-              for (const child of deletedChildren) {
-                await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id });
-              }
-              toast.dismiss();
-            }} className="font-bold text-[#1B2A4A] hover:text-[#0F1A2E] rounded px-1.5 py-0.5 text-xs">撤销</button></span>
+            <span>
+              任务已删除 &middot;{' '}
+              <button
+                onClick={async () => {
+                  const parent = await createTask.mutateAsync({
+                    title: deletedTask.title,
+                    description: deletedTask.description,
+                    priority: deletedTask.priority,
+                    due_date: deletedTask.due_date || undefined,
+                    tag_ids: deletedTask.tag_ids,
+                    parent_task_id: deletedTask.parent_task_id || undefined,
+                    recurrence: deletedTask.recurrence || undefined,
+                  });
+                  for (const child of deletedChildren) {
+                    await createTask.mutateAsync({
+                      title: child.title,
+                      description: child.description,
+                      parent_task_id: parent.id,
+                    });
+                  }
+                  toast.dismiss();
+                }}
+                className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 px-1 py-0.5 text-xs"
+              >
+                撤销
+              </button>
+            </span>
           ),
           { duration: 8000 },
         );
@@ -362,430 +675,694 @@ export function TaskDetail() {
     });
   };
 
-  const toggleComplete = () => { const next = !local.is_completed; updateTask.mutate({ id: task.id, is_completed: next }); setLocal((prev) => (prev ? { ...prev, is_completed: next } : null)); };
+  const toggleComplete = () => {
+    const next = !local.is_completed;
+    updateTask.mutate({ id: task.id, is_completed: next });
+    setLocal((prev) => (prev ? { ...prev, is_completed: next } : null));
+  };
+
+  const toggleReminderPopover = () => {
+    const rect = reminderBtnRef.current?.getBoundingClientRect();
+    if (rect) {
+      const popW = 276;
+      const popH = 380;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - popW - 8));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      if (spaceBelow >= popH + 8) {
+        setReminderPos({ top: rect.bottom + 6, left });
+      } else if (rect.top >= popH + 8) {
+        setReminderPos({ bottom: window.innerHeight - rect.top + 6, left });
+      } else {
+        setReminderPos({ top: Math.max(8, window.innerHeight - popH - 8), left });
+      }
+    }
+    setOpenPriority(false);
+    setOpenTag(false);
+    setOpenReminders(!openReminders);
+  };
+
   const localTags = (local.tag_ids || []).map((id) => tagMap.get(id)).filter((t): t is TagType => !!t);
   const hasNote = (taskNotes || []).some((n) => n.task_id === task.id);
-
   const completedCount = children.filter((c) => c.is_completed).length;
+  const isMyDay = task.my_day_date === todayISO();
+  const overdueFlag = isOverdue(local.due_date || task.due_date) && !local.is_completed && !task.is_suspended && !task.is_abandoned;
 
   return (
     <>
-    <div className="space-y-5">
-      {/* ── Title + Quick Actions ── */}
-      <div className="space-y-2">
-        <div className="flex items-start gap-3">
-          <button onClick={toggleComplete} className={cn('w-7 h-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-all duration-200',
-            local.is_completed ? 'bg-[#7C72F6] border-[#7C72F6] text-white' : 'border-[#D1D5DB] hover:border-[#7C72F6] hover:bg-[#7C72F6]/[0.06]')}>
-            {local.is_completed && <svg width="14" height="14" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-          </button>
-          <div className="flex-1 min-w-0">
-            <input value={local.title} onChange={(e) => update({ title: e.target.value })}
-              className={cn('w-full text-[18px] font-bold bg-transparent border-b-2 border-transparent hover:border-[#D1D5DB] focus:border-[#7C72F6] outline-none pb-0.5 transition-colors', local.is_completed && 'line-through text-[#9CA3AF]')}
-              placeholder="任务标题" />
-            {task.source === 'agent' && (
-              <div className="mt-1 flex items-center gap-1 text-[11px] text-[#7C72F6]">
-                <Sparkles size={12} />
-                由 Agent 创建
-              </div>
+      <div className="h-full min-h-0 flex flex-col overflow-hidden">
+        {/* ── 固定顶壳：高频操作栏 + 标题 + 双页签（不随正文滚走） ── */}
+        <div
+          data-scrolled={scrolled ? 'true' : undefined}
+          className={cn(
+            'shrink-0 px-7 scroll-header-divider space-y-3.5',
+            compactTop ? 'pt-2' : 'pt-5',
+          )}
+        >
+          {/* 全一级直达顶栏：左侧高频动作，右侧置顶/便签/删除 + 分隔线 + 关闭 */}
+          <div className="flex items-center gap-1 flex-wrap">
+            <button
+              type="button"
+              onClick={() => toggleMyDay(task, !isMyDay)}
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[12px] font-medium px-2 py-1 rounded-md transition-colors pressable cursor-pointer',
+                isMyDay
+                  ? 'text-[var(--signal-warning)] bg-[var(--signal-warning-soft)]'
+                  : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+              )}
+            >
+              {isMyDay ? <SunDim size={13} /> : <Sun size={13} />}
+              我的一天
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (pomodoroActive) usePomodoroStore.getState().stopTimer();
+                else usePomodoroStore.getState().startTimer(task.id, task.title);
+              }}
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[12px] font-medium px-2 py-1 rounded-md transition-colors pressable cursor-pointer',
+                pomodoroActive
+                  ? 'text-[var(--accent-ink)] bg-[var(--accent-soft)]'
+                  : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+              )}
+            >
+              <Timer size={13} />
+              {pomodoroActive ? '停止专注' : '开始专注'}
+            </button>
+
+            {task.is_suspended && (
+              <button
+                type="button"
+                onClick={() => updateTask.mutate({ id: task.id, is_suspended: false })}
+                className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md text-[var(--ink-secondary)] bg-[var(--surface-recessed)] hover:text-[var(--ink-primary)] transition-colors cursor-pointer"
+                title="点击恢复任务"
+              >
+                已挂起
+              </button>
             )}
+            {task.is_abandoned && (
+              <button
+                type="button"
+                onClick={() => updateTask.mutate({ id: task.id, is_abandoned: false })}
+                className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md text-[var(--signal-danger)] bg-[var(--signal-danger-soft)] hover:opacity-80 transition-opacity cursor-pointer"
+                title="点击恢复任务"
+              >
+                已放弃
+              </button>
+            )}
+
+            <div className="flex-1" />
+
+            {/* 右侧全一级图标按钮：置顶 / 固定到桌面 / 删除 | 关闭 */}
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => updateTask.mutate({ id: task.id, is_pinned: !task.is_pinned })}
+                title={task.is_pinned ? '取消置顶' : '置顶'}
+                aria-label={task.is_pinned ? '取消置顶' : '置顶'}
+                className={cn(
+                  'w-7 h-7 rounded-md flex items-center justify-center transition-colors pressable cursor-pointer',
+                  task.is_pinned
+                    ? 'text-[var(--accent-ink)] bg-[var(--accent-soft)]'
+                    : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                )}
+              >
+                <Pin size={13.5} strokeWidth={1.8} />
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleTaskNote(task.id, hasNote)}
+                title={hasNote ? '取消桌面固定' : '固定到桌面'}
+                aria-label={hasNote ? '取消桌面固定' : '固定到桌面'}
+                className={cn(
+                  'w-7 h-7 rounded-md flex items-center justify-center transition-colors pressable cursor-pointer',
+                  hasNote
+                    ? 'text-[var(--accent-ink)] bg-[var(--accent-soft)]'
+                    : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                )}
+              >
+                <StickyNote size={13.5} strokeWidth={1.8} />
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                title="删除任务"
+                aria-label="删除任务"
+                className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--ink-tertiary)] hover:text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors pressable cursor-pointer"
+              >
+                <Trash2 size={13.5} strokeWidth={1.8} />
+              </button>
+              {hasExternalClose && (
+                <>
+                  <span className="w-px h-3.5 mx-1 bg-[var(--line-hairline)]" aria-hidden="true" />
+                  <span className="w-7 h-7 shrink-0" aria-hidden="true" />
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* 标题行（融合超期圆环 + 内联轻量 AI 徽标） */}
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              onClick={toggleComplete}
+              aria-label={local.is_completed ? '标记未完成' : '标记完成'}
+              className={cn(
+                'w-[21px] h-[21px] rounded-full border-[1.75px] flex items-center justify-center flex-shrink-0 mt-[3px] transition-colors pressable cursor-pointer',
+                local.is_completed
+                  ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
+                  : overdueFlag
+                    ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)] hover:opacity-85'
+                    : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
+              )}
+            >
+              {local.is_completed && (
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                  <path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </button>
+            <div className="flex-1 min-w-0 flex items-center gap-2">
+              <input
+                value={local.title}
+                onChange={(e) => update({ title: e.target.value })}
+                className={cn(
+                  'flex-1 min-w-0 text-[19px] font-semibold tracking-[-0.02em] leading-snug bg-transparent border-b border-transparent focus:border-[var(--line-strong)] outline-none pb-0.5 transition-colors text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]',
+                  local.is_completed && 'line-through text-[var(--ink-muted)]',
+                )}
+                placeholder="任务标题"
+              />
+              {task.source === 'agent' && (
+                <span
+                  title="由 Agent 创建"
+                  className="inline-flex items-center gap-0.5 px-1.5 py-[1.5px] rounded text-[10px] font-medium shrink-0 bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                >
+                  <Sparkles size={10} />
+                  AI
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* ── 双页签（固定于顶壳底边，极简底线切换） ── */}
+          <div role="tablist" aria-label="任务详情" className="flex items-center gap-5 border-b border-[var(--line-hairline)]">
+            <button
+              role="tab"
+              aria-selected={activeTab === 'content'}
+              onClick={() => { setActiveTab('content'); resetScroll(); }}
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[13px] font-medium pb-2.5 -mb-px border-b-[1.5px] transition-colors cursor-pointer',
+                activeTab === 'content'
+                  ? 'text-[var(--ink-primary)] border-[var(--ink-primary)]'
+                  : 'text-[var(--ink-tertiary)] border-transparent hover:text-[var(--ink-primary)]',
+              )}
+            >
+              <AlignLeft size={13} />
+              任务内容
+            </button>
+            <button
+              role="tab"
+              aria-selected={activeTab === 'progress'}
+              onClick={() => { setActiveTab('progress'); resetScroll(); }}
+              className={cn(
+                'inline-flex items-center gap-1.5 text-[13px] font-medium pb-2.5 -mb-px border-b-[1.5px] transition-colors cursor-pointer',
+                activeTab === 'progress'
+                  ? 'text-[var(--ink-primary)] border-[var(--ink-primary)]'
+                  : 'text-[var(--ink-tertiary)] border-transparent hover:text-[var(--ink-primary)]',
+              )}
+            >
+              <ListChecks size={13} />
+              进展记录
+              {(progressOverview?.self_count ?? 0) > 0 && (
+                <span className="text-[11px] px-1.5 py-px rounded-md bg-[var(--surface-recessed)] text-[var(--ink-secondary)] font-medium tabular-nums">
+                  {progressOverview!.self_count}
+                </span>
+              )}
+            </button>
           </div>
         </div>
-        <div className="h-px bg-[#F3F4F6] dark:bg-white/[0.06] my-1" />
-        {/* 核心属性摘要:两个页签都可辨识;编辑入口在内容页"更多属性" */}
-        <div className="flex items-center gap-2 flex-wrap text-[12px] text-[#6B7280]">
-          <span className="inline-flex items-center gap-1">
-            <Activity size={12} className="text-[#9CA3AF]" />
-            {local.due_date ? local.due_date.replace('T', ' ') : '无日期'}
-          </span>
-          {local.priority > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium" style={{ color: PRIORITY_HEX[local.priority] }}>
-              <Flag size={12} />{priorityLabels[local.priority]}
-            </span>
-          )}
-          {localTags.length > 0 && (
-            <span className="inline-flex items-center gap-1">
-              <Tag size={12} className="text-[#9CA3AF]" />
-              {localTags.slice(0, 3).map((t) => t.name).join('、')}
-              {localTags.length > 3 && ` +${localTags.length - 3}`}
-            </span>
-          )}
-          {reminderCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-[#7C72F6]">
-              <Bell size={12} />提醒 {reminderCount}
-            </span>
-          )}
-          {recurrenceLabel && (
-            <span className="inline-flex items-center gap-1">
-              <Repeat size={12} className="text-[#9CA3AF]" />{recurrenceLabel}
-            </span>
-          )}
-        </div>
-        {/* 常用操作:我的一天/开始专注 + 更多操作菜单(点击与键盘可达,不依赖悬停) */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => { const isMyDay = task.my_day_date === todayISO(); toggleMyDay(task, !isMyDay); }}
-            className={cn('inline-flex items-center gap-1.5 text-[12px] font-medium px-2 py-1 rounded-full transition-colors',
-              task.my_day_date === todayISO() ? 'text-[#F59E0B] bg-[#FFFBEB] dark:bg-amber-950/30' : 'text-[#9CA3AF] bg-[#F3F4F6] dark:bg-white/[0.04] hover:text-[#F59E0B] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08]')}>
-            {task.my_day_date === todayISO() ? <SunDim size={13} /> : <Sun size={13} />}
-            我的一天
-          </button>
-          <button onClick={() => {
-            if (pomodoroActive) usePomodoroStore.getState().stopTimer();
-            else usePomodoroStore.getState().startTimer(task.id, task.title);
-          }}
-            className={cn('inline-flex items-center gap-1.5 text-[12px] font-medium px-2 py-1 rounded-full transition-colors',
-              pomodoroActive ? 'text-[#7C72F6] bg-[#7C72F6]/[0.06] dark:bg-[#7C72F6]/[0.12]' : 'text-[#9CA3AF] bg-[#F3F4F6] dark:bg-white/[0.04] hover:text-[#7C72F6] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08]')}>
-            <Timer size={13} />
-            {pomodoroActive ? '停止专注' : '开始专注'}
-          </button>
-          <button
-            ref={moreActionsBtnRef}
-            onClick={() => {
-              const rect = moreActionsBtnRef.current?.getBoundingClientRect();
-              setMoreActionsPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
-              setShowMoreActions(!showMoreActions);
-            }}
-            aria-haspopup="menu"
-            aria-expanded={showMoreActions}
-            className={cn('inline-flex items-center gap-1 text-[12px] font-medium px-2 py-1 rounded-full transition-colors',
-              showMoreActions ? 'text-[#7C72F6] bg-[#7C72F6]/[0.08]' : 'text-[#9CA3AF] bg-[#F3F4F6] dark:bg-white/[0.04] hover:text-[#7C72F6] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08]')}>
-            <MoreHorizontal size={13} />更多操作
-          </button>
-          {isOverdue(task.due_date) && !task.is_completed && !task.is_suspended && !task.is_abandoned && (
-            <span className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium text-[#F97316] bg-[#FFF7ED] dark:bg-orange-950/30">超期</span>
-          )}
-          {task.is_suspended && (
-            <button onClick={() => updateTask.mutate({ id: task.id, is_suspended: false })}
-              className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium text-[#9CA3AF] bg-[#F3F4F6] dark:bg-white/[0.04] hover:text-[#6B7280]">
-              已挂起
-            </button>
-          )}
-          {task.is_abandoned && (
-            <button onClick={() => updateTask.mutate({ id: task.id, is_abandoned: false })}
-              className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium text-[#EF4444] bg-[#FEF2F2] dark:bg-red-950/30 hover:text-red-600">
-              已放弃
-            </button>
-          )}
-        </div>
-        {showMoreActions && (
-          <Portal>
-            <div className="fixed inset-0 z-40" onClick={() => setShowMoreActions(false)} />
-            <div role="menu" className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[160px]"
-              style={moreActionsPos ?? { top: 0, left: 0 }}>
-              <button role="menuitem" onClick={() => { updateTask.mutate({ id: task.id, is_pinned: !task.is_pinned }); setShowMoreActions(false); }}
-                className="w-full text-left px-3 py-2 text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] flex items-center gap-2 text-[#111827] dark:text-white/90">
-                <Pin size={13} />{task.is_pinned ? '取消置顶' : '置顶'}
+
+        {/* ── 独立滚动正文视口（滚动条贴面板右缘，属性条随正文自然滚出，矮窗下阅读区更宽敞） ── */}
+        <div
+          ref={scrollRef}
+          onScroll={onScroll}
+          className="flex-1 min-h-0 overflow-y-auto scroll-page pl-7 pr-[14px] pt-4 pb-8 space-y-5"
+        >
+          {/* 统一点击即改属性条（日期含超期融合 / 优先级 / 标签 / 重复 / 提醒弹层） */}
+          <div className="flex flex-wrap items-center gap-1.5 pb-3.5 border-b border-[var(--line-hairline)]">
+            {/* Due Date */}
+            <DatePicker
+              value={local.due_date}
+              onChange={(val) => update({ due_date: val })}
+              showTime
+              iconOnly="label"
+              overdue={overdueFlag}
+              hoverClear
+            />
+
+            {/* Priority */}
+            {local.priority > 0 ? (
+              <span
+                ref={priorityBtnRef as React.RefObject<HTMLSpanElement>}
+                onClick={() => {
+                  const rect = priorityBtnRef.current?.getBoundingClientRect();
+                  setPriorityPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
+                  setOpenPriority(true);
+                  setOpenTag(false);
+                  setOpenReminders(false);
+                }}
+                className="group/chip inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md font-medium cursor-pointer bg-[var(--surface-recessed)] hover:bg-[var(--surface-active)] transition-colors"
+                style={{ color: PRIORITY_HEX[local.priority] }}
+              >
+                <Flag size={11} />
+                <span>{priorityLabels[local.priority]}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label="清除优先级"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    update({ priority: 0 });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.stopPropagation();
+                      update({ priority: 0 });
+                    }
+                  }}
+                  className="inline-flex items-center justify-center overflow-hidden w-0 opacity-0 group-hover/chip:w-3 group-hover/chip:opacity-65 hover:!opacity-100 transition-all duration-150 cursor-pointer"
+                >
+                  <X size={11} />
+                </span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                ref={priorityBtnRef as React.RefObject<HTMLButtonElement>}
+                onClick={() => {
+                  const rect = priorityBtnRef.current?.getBoundingClientRect();
+                  setPriorityPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
+                  setOpenPriority(!openPriority);
+                  setOpenTag(false);
+                  setOpenReminders(false);
+                }}
+                className="inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              >
+                <Flag size={12} />
+                优先级
               </button>
-              <button role="menuitem" onClick={() => { toggleTaskNote(task.id, hasNote); setShowMoreActions(false); }}
-                className="w-full text-left px-3 py-2 text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] flex items-center gap-2 text-[#111827] dark:text-white/90">
-                <StickyNote size={13} />{hasNote ? '取消桌面固定' : '固定到桌面'}
-              </button>
-              <div className="h-px bg-[#F3F4F6] dark:bg-white/[0.06] my-1" />
-              <button role="menuitem" onClick={() => { setShowMoreActions(false); handleDelete(); }}
-                className="w-full text-left px-3 py-2 text-[13px] hover:bg-[#FEF2F2] dark:hover:bg-red-950/30 flex items-center gap-2 text-[#EF4444]">
-                <Trash2 size={13} />删除任务
+            )}
+            {openPriority && (
+              <Portal>
+                <div className="fixed inset-0 z-[260]" onClick={() => setOpenPriority(false)} />
+                <div
+                  className="fixed z-[270] popover-surface border border-[var(--line-subtle)] rounded-xl shadow-[var(--popover-shadow)] py-1 min-w-[136px]"
+                  style={priorityPos ?? { top: 0, left: 0 }}
+                >
+                  {priorityOptions.map((opt) => (
+                    <button
+                      key={opt.level}
+                      type="button"
+                      onClick={() => {
+                        update({ priority: opt.level });
+                        setOpenPriority(false);
+                      }}
+                      className={cn(
+                        'w-full text-left px-3 py-1.5 text-[13px] hover:bg-[var(--surface-hover)] flex items-center gap-2 transition-colors cursor-pointer',
+                        local.priority === opt.level ? 'text-[var(--ink-primary)] font-medium' : 'text-[var(--ink-secondary)]',
+                      )}
+                    >
+                      <Flag size={12} style={{ color: opt.color }} />
+                      <span>{opt.label}</span>
+                      {local.priority === opt.level && <Check size={12} className="ml-auto text-[var(--ink-primary)]" />}
+                    </button>
+                  ))}
+                </div>
+              </Portal>
+            )}
+
+            {/* Tags */}
+            {localTags.map((t) => (
+              <span
+                key={t.id}
+                onClick={() => {
+                  const rect = tagBtnRef.current?.getBoundingClientRect();
+                  setTagPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
+                  setOpenTag(true);
+                  setOpenPriority(false);
+                  setOpenReminders(false);
+                }}
+                className="group/chip inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md bg-[var(--surface-recessed)] hover:bg-[var(--surface-active)] text-[var(--ink-secondary)] cursor-pointer transition-colors"
+              >
+                <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
+                <span>{t.name}</span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`移除标签 ${t.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    update({ tag_ids: local.tag_ids.filter((id) => id !== t.id) });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.stopPropagation();
+                      update({ tag_ids: local.tag_ids.filter((id) => id !== t.id) });
+                    }
+                  }}
+                  className="inline-flex items-center justify-center overflow-hidden w-0 opacity-0 group-hover/chip:w-3 group-hover/chip:opacity-65 hover:!opacity-100 transition-all duration-150 cursor-pointer"
+                >
+                  <X size={11} />
+                </span>
+              </span>
+            ))}
+            <button
+              type="button"
+              ref={tagBtnRef as React.RefObject<HTMLButtonElement>}
+              onClick={() => {
+                const rect = tagBtnRef.current?.getBoundingClientRect();
+                setTagPos(rect ? { top: rect.bottom + 6, left: rect.left } : null);
+                setOpenTag(!openTag);
+                setOpenPriority(false);
+                setOpenReminders(false);
+              }}
+              className="inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            >
+              <Tag size={12} />
+              {localTags.length > 0 ? '添加' : '标签'}
+            </button>
+            {openTag && (
+              <Portal>
+                <div className="fixed inset-0 z-[260]" onClick={() => setOpenTag(false)} />
+                <div
+                  className="fixed z-[270] popover-surface border border-[var(--line-subtle)] rounded-xl shadow-[var(--popover-shadow)] py-1 min-w-[164px] max-h-[260px] overflow-y-auto scroll-popover"
+                  style={tagPos ?? { top: 0, left: 0 }}
+                >
+                  {tags?.map((t) => {
+                    const active = local.tag_ids.includes(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => {
+                          update({
+                            tag_ids: active
+                              ? local.tag_ids.filter((id) => id !== t.id)
+                              : [...local.tag_ids, t.id],
+                          });
+                        }}
+                        className={cn(
+                          'w-full text-left px-3 py-1.5 text-[13px] hover:bg-[var(--surface-hover)] flex items-center gap-2 transition-colors cursor-pointer',
+                          active ? 'text-[var(--ink-primary)] font-medium' : 'text-[var(--ink-secondary)]',
+                        )}
+                      >
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
+                        <span className="truncate">{t.name}</span>
+                        {active && <Check size={12} className="ml-auto shrink-0 text-[var(--ink-primary)]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Portal>
+            )}
+
+            {/* Recurrence */}
+            <RecurrencePicker value={local.recurrence} onChange={(val) => update({ recurrence: val })} iconOnly="label" />
+
+            {/* Reminder Popover Trigger (replaces permanently-expanded inline block!) */}
+            {local.due_date && (
+              <>
+                <button
+                  ref={reminderBtnRef}
+                  type="button"
+                  onClick={toggleReminderPopover}
+                  aria-expanded={openReminders}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md font-medium transition-colors cursor-pointer',
+                    openReminders
+                      ? 'text-[var(--ink-primary)] bg-[var(--surface-active)]'
+                      : reminderCount > 0
+                        ? 'text-[var(--ink-primary)] bg-[var(--surface-recessed)] hover:bg-[var(--surface-active)]'
+                        : 'text-[var(--ink-tertiary)] font-normal hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                  )}
+                >
+                  <Bell size={12} className={reminderCount > 0 ? 'text-[var(--accent-ink)]' : ''} />
+                  <span className="tabular-nums">{reminderCount > 0 ? `提醒 ${reminderCount}` : '提醒'}</span>
+                </button>
+                {openReminders && (
+                  <Portal>
+                    <div className="fixed inset-0 z-[260]" onClick={() => setOpenReminders(false)} aria-hidden="true" />
+                    <div
+                      className="fixed z-[270] popover-surface border rounded-xl shadow-[var(--popover-shadow)] overflow-hidden"
+                      style={reminderPos ?? {}}
+                    >
+                      <ReminderList taskId={task.id} dueDate={local.due_date} />
+                    </div>
+                  </Portal>
+                )}
+              </>
+            )}
+          </div>
+
+        {/* ── 内容页签(保持挂载以保留编辑/草稿/滚动;hidden 属性隐藏) ── */}
+        <div className="space-y-6" hidden={activeTab !== 'content'}>
+          {/* ── Description ── */}
+          <section>
+            <div className="flex items-center gap-1.5 mb-2">
+              <label className="section-label">描述</label>
+              <span className="flex-1" />
+              {!task.is_completed && (
+                <button
+                  type="button"
+                  onClick={() => setShowPolish((s) => !s)}
+                  disabled={breakdownGenerating}
+                  className={cn(
+                    'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer',
+                    showPolish
+                      ? 'text-[var(--ink-primary)] bg-[var(--surface-active)]'
+                      : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                  )}
+                  title={breakdownGenerating ? '该任务正在生成拆解,请先等它完成' : '用默认模型润色或生成描述'}
+                >
+                  <PenLine size={11} />
+                  AI 润色
+                  {polishGenerating && <span className="text-[var(--signal-warning)]">·生成中</span>}
+                  {polishSession?.status === 'done' && <span className="text-[var(--accent-ink)]">·有结果</span>}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => editorActionsRef.current?.openFullscreen()}
+                className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                title="全屏编辑描述"
+              >
+                <Maximize2 size={11} />
+                全屏
               </button>
             </div>
-          </Portal>
-        )}
-      </div>
+            {showPolishPanel && !task.is_completed && (
+              <div className="mb-3">
+                <PolishPanel
+                  taskId={task.id}
+                  currentDescriptionText={local.description}
+                  onBeforeGenerate={flushSave}
+                  otherBusy={breakdownGenerating}
+                  onAdopt={(html) => {
+                    setLocal((prev) => (prev ? { ...prev, description: html } : null));
+                    mutateRef.current(
+                      { id: task.id, description: html },
+                      {
+                        onSuccess: () => {
+                          if (localRef.current) originalRef.current = { ...originalRef.current!, description: html };
+                        },
+                        onError: () => toast.error('描述保存失败,请重试'),
+                      },
+                    );
+                  }}
+                  onClose={closePolish}
+                />
+              </div>
+            )}
+            <Suspense
+              fallback={
+                <div className="h-20 flex items-center justify-center text-[var(--ink-tertiary)] text-[13px]">
+                  加载编辑器…
+                </div>
+              }
+            >
+              <RichTextEditor
+                key={selectedTaskId}
+                value={local.description}
+                onChange={(html) => setLocal((prev) => (prev ? { ...prev, description: html } : null))}
+                onBlur={() => {
+                  if (saveTimerRef.current) {
+                    clearTimeout(saveTimerRef.current);
+                    saveTimerRef.current = null;
+                  }
+                  if (localRef.current) {
+                    doSave(localRef.current);
+                  }
+                }}
+                placeholder="添加描述..."
+                actionsRef={editorActionsRef}
+              />
+            </Suspense>
+          </section>
 
-      {/* ── 双页签 ── */}
-      <div role="tablist" aria-label="任务详情" className="flex items-center gap-1 border-b border-[#F3F4F6] dark:border-white/[0.06]">
-        <button role="tab" aria-selected={activeTab === 'content'} onClick={() => setActiveTab('content')}
-          className={cn('inline-flex items-center gap-1.5 text-[13px] font-medium px-3 py-2 -mb-px border-b-2 transition-colors',
-            activeTab === 'content' ? 'text-[#7C72F6] border-[#7C72F6]' : 'text-[#6B7280] border-transparent hover:text-[#111827] dark:hover:text-white/80')}>
-          <AlignLeft size={13} />任务内容
-        </button>
-        <button role="tab" aria-selected={activeTab === 'progress'} onClick={() => setActiveTab('progress')}
-          className={cn('inline-flex items-center gap-1.5 text-[13px] font-medium px-3 py-2 -mb-px border-b-2 transition-colors',
-            activeTab === 'progress' ? 'text-[#7C72F6] border-[#7C72F6]' : 'text-[#6B7280] border-transparent hover:text-[#111827] dark:hover:text-white/80')}>
-          <ListChecks size={13} />进展记录
-          {(progressOverview?.self_count ?? 0) > 0 && (
-            <span className="text-[11px] px-1.5 py-px rounded-full bg-[#7C72F6]/[0.10] text-[#7C72F6] font-medium">
-              {progressOverview!.self_count}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* ── 内容页签(保持挂载以保留编辑/草稿/滚动;hidden 属性隐藏) ── */}
-      <div className="space-y-5" hidden={activeTab !== 'content'}>
-      {/* ── 更多属性(可折叠;完整日期/优先级/标签/提醒/重复) ── */}
-      <div>
-        <button onClick={() => setShowMoreAttrs((s) => !s)} aria-expanded={showMoreAttrs}
-          className="w-full flex items-center gap-1.5 mb-2 text-left group">
-          <SlidersHorizontal size={13} className="text-[#6B7280]" />
-          <label className="section-label cursor-pointer">更多属性</label>
-          {!showMoreAttrs && (
-            <span className="text-[11px] text-[#9CA3AF] truncate">
-              {local.due_date ? `日期 ${local.due_date.slice(0, 10)}` : ''}
-              {local.priority > 0 ? ` · ${priorityLabels[local.priority]}` : ''}
-              {localTags.length > 0 ? ` · ${localTags.length} 个标签` : ''}
-              {reminderCount > 0 ? ` · 提醒 ${reminderCount}` : ''}
-              {recurrenceLabel ? ` · ${recurrenceLabel}` : ''}
-            </span>
-          )}
-          <span className="flex-1" />
-          <ChevronDown size={13} className={cn('text-[#9CA3AF] transition-transform', showMoreAttrs && 'rotate-180')} />
-        </button>
-        {showMoreAttrs && (
-        <div>
-        <div className="flex items-center gap-1.5 mb-2">
-          <label className="section-label">属性</label>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Due Date */}
-          <DatePicker value={local.due_date} onChange={(val) => update({ due_date: val })} showTime iconOnly="label" />
-
-          {/* Priority */}
-          {local.priority > 0 ? (
-            <span ref={priorityBtnRef as React.RefObject<HTMLSpanElement>} onClick={() => {
-              const rect = priorityBtnRef.current?.getBoundingClientRect();
-              setPriorityPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
-              setOpenPriority(true);
-              setOpenTag(false);
-            }}
-              className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium cursor-pointer hover:opacity-80 transition-opacity"
-              style={{ backgroundColor: hexToRgba(PRIORITY_HEX[local.priority], 0.12), color: PRIORITY_HEX[local.priority] }}>
-              <Flag size={12} />{priorityLabels[local.priority]}
-              <span onClick={(e) => { e.stopPropagation(); update({ priority: 0 }); }}
-                className="opacity-60 hover:opacity-100 transition-opacity cursor-pointer"><X size={12} /></span>
-            </span>
-          ) : (
-            <button ref={priorityBtnRef as React.RefObject<HTMLButtonElement>} onClick={() => {
-              const rect = priorityBtnRef.current?.getBoundingClientRect();
-              setPriorityPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
-              setOpenPriority(!openPriority);
-              setOpenTag(false);
-            }}
-              className="inline-flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full text-[#9CA3AF] bg-[#F3F4F6] dark:bg-white/[0.04] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08] transition-colors">
-              <Flag size={12} />优先级
-            </button>
-          )}
-          {openPriority && (
-            <Portal>
-              <div className="fixed inset-0 z-40" onClick={() => setOpenPriority(false)} />
-              <div className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[140px]"
-                style={priorityPos ?? { top: 0, left: 0 }}>
-                {Object.entries(priorityConfig).map(([k, v]) => (
-                  <button key={k} onClick={() => { update({ priority: Number(k) }); setOpenPriority(false); }}
-                    className={`w-full text-left px-3 py-2 text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] flex items-center gap-2 ${local.priority === Number(k) ? 'text-[#7C72F6] font-medium' : 'text-[#111827] dark:text-white/90'}`}>
-                    <Flag size={13} className={v.color} /><span>{v.label}</span></button>
+          {/* ── Subtasks ── */}
+          <section>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <label className="section-label">子任务</label>
+                {children.length > 0 && <MiniProgressRing done={completedCount} total={children.length} />}
+              </div>
+              {!task.parent_task_id && (
+                <button
+                  type="button"
+                  onClick={() => setShowBreakdown((s) => !s)}
+                  disabled={polishGenerating}
+                  className={cn(
+                    'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer',
+                    showBreakdown
+                      ? 'text-[var(--ink-primary)] bg-[var(--surface-active)]'
+                      : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
+                  )}
+                  title={polishGenerating ? '该任务正在润色,请先等它完成' : '使用默认模型生成子任务建议'}
+                >
+                  <Sparkles size={11} />
+                  AI 拆解
+                  {breakdownGenerating && <span className="text-[var(--signal-warning)]">·生成中</span>}
+                  {breakdownSession?.status === 'done' && <span className="text-[var(--accent-ink)]">·有结果</span>}
+                </button>
+              )}
+            </div>
+            {showBreakdownPanel && !task.parent_task_id && (
+              <div className="mb-3">
+                <BreakdownPanel
+                  taskId={task.id}
+                  existingChildTitles={children.map((c) => c.title)}
+                  onBeforeGenerate={flushSave}
+                  otherBusy={polishGenerating}
+                  onClose={closeBreakdown}
+                />
+              </div>
+            )}
+            {children.length > 0 && (
+              <div className="flex flex-col mb-1">
+                {children.map((child) => (
+                  <DetailSubtaskRow
+                    key={child.id}
+                    child={child}
+                    onToggle={() => updateTask.mutate({ id: child.id, is_completed: !child.is_completed })}
+                    onDelete={() => {
+                      const deleted = child;
+                      deleteTask.mutate(child.id, {
+                        onSuccess: () => {
+                          queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(task.id) });
+                          toast.success(
+                            () => (
+                              <span>
+                                子任务已删除 &middot;{' '}
+                                <button
+                                  onClick={() => {
+                                    createTask
+                                      .mutateAsync({
+                                        title: deleted.title,
+                                        description: deleted.description,
+                                        parent_task_id: deleted.parent_task_id || undefined,
+                                      })
+                                      .then(() => {
+                                        queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(task.id) });
+                                      });
+                                    toast.dismiss();
+                                  }}
+                                  className="font-semibold text-[var(--ink-primary)] underline underline-offset-2 px-1 py-0.5 text-xs"
+                                >
+                                  撤销
+                                </button>
+                              </span>
+                            ),
+                            { duration: 8000 },
+                          );
+                        },
+                      });
+                    }}
+                  />
                 ))}
               </div>
-            </Portal>
-          )}
-
-          {/* Tag */}
-          {localTags.map((t) => (
-            <span key={t.id} onClick={() => { setOpenTag(true); setOpenPriority(false); }}
-              className="inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-full font-medium cursor-pointer hover:opacity-80 transition-opacity"
-              style={{ backgroundColor: hexToRgba(t.color, 0.15), color: t.color }}>
-              {t.name}
-              <span onClick={(e) => { e.stopPropagation(); update({ tag_ids: local.tag_ids.filter((id) => id !== t.id) }); }}
-                className="opacity-60 hover:opacity-100 transition-opacity cursor-pointer"><X size={12} /></span>
-            </span>
-          ))}
-          <button ref={tagBtnRef as React.RefObject<HTMLButtonElement>} onClick={() => {
-            const rect = tagBtnRef.current?.getBoundingClientRect();
-            setTagPos(rect ? { top: rect.bottom + 4, left: rect.left } : null);
-            setOpenTag(!openTag);
-            setOpenPriority(false);
-          }}
-            className="inline-flex items-center gap-1.5 text-[12px] px-2.5 py-1 rounded-full text-[#9CA3AF] bg-[#F3F4F6] dark:bg-white/[0.04] hover:bg-[#E5E7EB] dark:hover:bg-white/[0.08] transition-colors">
-            <Tag size={12} />{localTags.length > 0 ? '添加' : '标签'}
-          </button>
-          {openTag && (
-            <Portal>
-              <div className="fixed inset-0 z-40" onClick={() => setOpenTag(false)} />
-              <div className="fixed z-50 popover-surface border rounded-xl shadow-xl py-1 min-w-[160px]"
-                style={tagPos ?? { top: 0, left: 0 }}>
-                {tags?.map((t) => {
-                  const active = local.tag_ids.includes(t.id);
-                  return (
-                    <button key={t.id} onClick={() => { update({ tag_ids: active ? local.tag_ids.filter((id) => id !== t.id) : [...local.tag_ids, t.id] }); }}
-                      className={`w-full text-left px-3 py-2 text-[13px] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] flex items-center gap-2 ${active ? 'text-[#7C72F6] font-medium' : 'text-[#111827] dark:text-white/90'}`}>
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: t.color }} />{t.name}
-                      {active && <Check size={13} className="ml-auto" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </Portal>
-          )}
-
-          {/* Recurrence */}
-          <RecurrencePicker value={local.recurrence} onChange={(val) => update({ recurrence: val })} iconOnly="label" />
+            )}
+            <SubtasksAddForm taskId={task.id} parentTaskId={task.parent_task_id || ''} />
+          </section>
         </div>
 
-      {/* ── Reminders ── */}
-      {local.due_date && <ReminderList taskId={task.id} dueDate={local.due_date} />}
+        {/* ── 进展页签(保持挂载以保留草稿/时间线状态;hidden 属性隐藏) ── */}
+        <div hidden={activeTab !== 'progress'}>
+          <ProgressTab taskId={task.id} />
         </div>
-        )}
-      </div>
 
-      {/* ── Description ── */}
-      <div>
-        <div className="flex items-center gap-1.5 mb-2">
-          <AlignLeft size={13} className="text-[#6B7280]" />
-          <label className="section-label">描述</label>
-          <span className="flex-1" />
-          {!task.is_completed && (
-            <button
-              onClick={() => setShowPolish((s) => !s)}
-              disabled={breakdownGenerating}
-              className={cn('inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
-                showPolish ? 'text-[#7C72F6] bg-[#7C72F6]/[0.08]' : 'text-[#9CA3AF] hover:text-[#7C72F6] hover:bg-[#7C72F6]/[0.06]')}
-              title={breakdownGenerating ? '该任务正在生成拆解,请先等它完成' : '用默认模型润色或生成描述'}>
-              <PenLine size={11} />AI 润色
-              {polishGenerating && <span className="text-[#F59E0B]">·生成中</span>}
-              {polishSession?.status === 'done' && <span className="text-[#7C72F6]">·有结果</span>}
-            </button>
-          )}
-        </div>
-        {showPolishPanel && !task.is_completed && (
-          <div className="mb-2">
-            <PolishPanel
-              taskId={task.id}
-              currentDescriptionText={local.description}
-              onBeforeGenerate={flushSave}
-              otherBusy={breakdownGenerating}
-              onAdopt={(html) => {
-                // 立即生效:本地状态同步,后台落库;失败走 toast,不让面板等待
-                setLocal((prev) => (prev ? { ...prev, description: html } : null));
-                mutateRef.current({ id: task.id, description: html }, {
-                  onSuccess: () => {
-                    if (localRef.current) originalRef.current = { ...originalRef.current!, description: html };
-                  },
-                  onError: () => toast.error('描述保存失败,请重试'),
-                });
-              }}
-              onClose={closePolish}
-            />
-          </div>
-        )}
-        <Suspense
-          fallback={
-            <div className="h-32 flex items-center justify-center text-[#6B7280] text-sm">
-              加载编辑器…
-            </div>
-          }
-        >
-          <RichTextEditor
-            key={selectedTaskId}
-            value={local.description}
-            onChange={(html) => setLocal((prev) => prev ? { ...prev, description: html } : null)}
-            onBlur={() => {
-              // 编辑器失焦时立即保存，确保内容不丢失
-              if (saveTimerRef.current) {
-                clearTimeout(saveTimerRef.current);
-                saveTimerRef.current = null;
-              }
-              if (localRef.current) {
-                doSave(localRef.current);
-              }
-            }}
-            placeholder="添加描述..."
-          />
-        </Suspense>
-      </div>
-
-      {/* ── Subtasks ── */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-1.5">
-            <ListChecks size={13} className="text-[#6B7280]" />
-            <label className="section-label">子任务</label>
-          </div>
-          <div className="flex items-center gap-2">
-            {children.length > 0 && <span className="text-[11px] font-medium text-[#6B7280]">{completedCount}/{children.length}</span>}
-            {/* 仅顶层任务提供 AI 拆解;子任务受层级规则限制不能再拆 */}
-            {!task.parent_task_id && (
-              <button
-                onClick={() => setShowBreakdown((s) => !s)}
-                disabled={polishGenerating}
-                className={cn('inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-full transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
-                  showBreakdown ? 'text-[#7C72F6] bg-[#7C72F6]/[0.08]' : 'text-[#9CA3AF] hover:text-[#7C72F6] hover:bg-[#7C72F6]/[0.06]')}
-                title={polishGenerating ? '该任务正在润色,请先等它完成' : '使用默认模型生成子任务建议'}>
-                <Sparkles size={12} />AI 拆解
-                {breakdownGenerating && <span className="text-[#F59E0B]">·生成中</span>}
-                {breakdownSession?.status === 'done' && <span className="text-[#7C72F6]">·有结果</span>}
-              </button>
+        {/* ── Time Info ── */}
+        <div className="pt-4 border-t border-[var(--line-hairline)] flex items-center">
+          <div className="flex items-center gap-2 text-[11px] text-[var(--ink-muted)] flex-wrap tabular-nums">
+            <span>创建于</span>
+            <span className="text-[var(--ink-tertiary)]">{formatLocalTime(task.created_at)}</span>
+            {task.source === 'agent' && (
+              <>
+                <span className="mx-0.5 text-[var(--line-subtle)]">·</span>
+                <span>由 Agent 创建</span>
+              </>
+            )}
+            {task.is_completed && (
+              <>
+                <span className="mx-1 text-[var(--line-subtle)]">·</span>
+                <span>完成于</span>
+                {detail.completed_at ? (
+                  <span className="text-[var(--ink-tertiary)]">{formatLocalTime(detail.completed_at)}</span>
+                ) : (
+                  <span className="text-[var(--ink-muted)] italic">完成时间未记录</span>
+                )}
+              </>
             )}
           </div>
         </div>
-        {showBreakdownPanel && !task.parent_task_id && (
-          <div className="mb-3">
-            <BreakdownPanel
-              taskId={task.id}
-              existingChildTitles={children.map((c) => c.title)}
-              onBeforeGenerate={flushSave}
-              otherBusy={polishGenerating}
-              onClose={closeBreakdown}
-            />
-          </div>
-        )}
-        {children.length > 0 && (
-          <>
-            <div className="w-full h-1.5 rounded-full bg-[#F3F4F6] dark:bg-white/[0.06] mb-3 overflow-hidden">
-              <div className="h-full rounded-full bg-[#7C72F6] transition-all duration-500 ease-out"
-                style={{ width: `${(completedCount / children.length) * 100}%` }} />
-            </div>
-            <div className="space-y-1 mb-2">
-              {children.map((child) => (
-                <DetailSubtaskRow key={child.id} child={child}
-                  onToggle={() => updateTask.mutate({ id: child.id, is_completed: !child.is_completed })}
-                  onDelete={() => { const deleted = child; deleteTask.mutate(child.id, { onSuccess: () => { queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(task.id) }); toast.success(() => (<span>子任务已删除 &middot; <button onClick={() => { createTask.mutateAsync({ title: deleted.title, description: deleted.description, parent_task_id: deleted.parent_task_id || undefined }).then(() => { queryClient.invalidateQueries({ queryKey: queryKeys.tasks.detail(task.id) }); }); toast.dismiss(); }} className="font-bold text-[#1B2A4A] hover:text-[#0F1A2E] rounded px-1.5 py-0.5 text-xs">撤销</button></span>), { duration: 8000 }); } }); }} />
-              ))}
-            </div>
-          </>
-        )}
-        <SubtasksAddForm taskId={task.id} parentTaskId={task.parent_task_id || ''} />
-      </div>
-      </div>
-
-      {/* ── 进展页签(保持挂载以保留草稿/时间线状态;hidden 属性隐藏) ── */}
-      <div hidden={activeTab !== 'progress'}>
-        <ProgressTab taskId={task.id} />
-      </div>
-
-      {/* ── Time Info ── */}
-      <div className="pt-3 border-t border-[#F3F4F6] dark:border-white/[0.06] flex items-center">
-        <div className="flex items-center gap-2 text-[11px] text-[#9CA3AF] flex-wrap">
-          <span>创建于</span>
-          <span className="text-[#6B7280]">{formatLocalTime(task.created_at)}</span>
-          {task.is_completed && (
-            <>
-              <span className="mx-1 text-[#E5E7EB]">|</span>
-              <span>完成于</span>
-              {detail.completed_at ? (
-                <span className="text-[#6B7280]">{formatLocalTime(detail.completed_at)}</span>
-              ) : (
-                <span className="text-[#9CA3AF] italic">完成时间未记录</span>
-              )}
-            </>
-          )}
         </div>
       </div>
-    </div>
 
-    {/* Delete confirm dialog */}
-    {showDeleteConfirm && (
-      <Portal>
-        <div className="fixed inset-0 z-[300] bg-black/40 flex items-center justify-center" onClick={() => setShowDeleteConfirm(false)}>
-          <div className="bg-white dark:bg-[#1e1e32] rounded-2xl shadow-2xl p-6 mx-4 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
-            <p className="text-sm text-[#111827] dark:text-white/90 mb-1 font-medium">确认删除</p>
-            <p className="text-[13px] text-[#6B7280] mb-5">此任务包含 {children.length} 个子任务，删除后将一并移除，不可恢复。</p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 rounded-lg text-[13px] text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">取消</button>
-              <button onClick={() => { setShowDeleteConfirm(false); doDelete(); }}
-                className="px-4 py-2 rounded-lg text-[13px] bg-[#EF4444] text-white hover:bg-red-600 transition-colors font-medium">删除</button>
+      {/* Delete confirm dialog */}
+      {showDeleteConfirm && (
+        <Portal>
+          <div
+            className="fixed inset-0 z-[300] bg-[var(--scrim)] flex items-center justify-center"
+            onClick={() => setShowDeleteConfirm(false)}
+          >
+            <div
+              className="popover-surface border border-[var(--line-subtle)] rounded-2xl shadow-[var(--popover-shadow)] p-6 mx-4 max-w-sm w-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="text-[15px] text-[var(--ink-primary)] mb-1.5 font-semibold tracking-[-0.01em]">确认删除</p>
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed mb-5">
+                此任务包含 {children.length} 个子任务，删除后将一并移除，不可恢复。
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  onClick={() => setShowDeleteConfirm(false)}
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={() => {
+                    setShowDeleteConfirm(false);
+                    doDelete();
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium pressable"
+                >
+                  删除
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </Portal>
-    )}
+        </Portal>
+      )}
     </>
   );
 }

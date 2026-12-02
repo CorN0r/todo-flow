@@ -4,7 +4,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { cn } from '../../lib/cn';
 import { toast } from 'sonner';
 import { priorityColors } from '../../lib/priority';
-import { Flag, Pin, Check, RotateCcw, Trash2, PauseCircle, XCircle, ChevronRight, Sparkles } from 'lucide-react';
+import { Flag, Pin, Check, RotateCcw, Trash2, PauseCircle, XCircle, Sparkles } from 'lucide-react';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -12,6 +12,7 @@ import type { Task } from '../../types/task';
 import { TaskDetail } from '../tasks/TaskDetail';
 import { Portal } from '../shared/Portal';
 import { mergeVisibleTaskOrder } from '../../lib/taskOrder';
+import { isOverdue } from '../../lib/date';
 
 interface UnifiedLayoutProps {
   tasks: Task[];
@@ -49,7 +50,7 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
     setCtxMenu(null);
     setSelectedTaskId(null);
     deleteTask.mutate(t.id);
-    toast.success(() => (<span>任务已删除 &middot; <button onClick={async () => { const parent = await createTask.mutateAsync({ title: t.title, description: t.description, priority: t.priority, due_date: t.due_date || undefined, tag_ids: t.tag_ids, parent_task_id: t.parent_task_id || undefined }); for (const child of deletedChildren) { await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id }); } toast.dismiss(); }} className="font-bold text-[#1B2A4A] hover:text-[#0F1A2E] rounded px-1.5 py-0.5 text-xs">撤销</button></span>), { duration: 8000 });
+    toast.success(() => (<span>任务已删除 &middot; <button onClick={async () => { const parent = await createTask.mutateAsync({ title: t.title, description: t.description, priority: t.priority, due_date: t.due_date || undefined, tag_ids: t.tag_ids, parent_task_id: t.parent_task_id || undefined }); for (const child of deletedChildren) { await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id }); } toast.dismiss(); }} className="font-semibold underline underline-offset-2 px-1 text-xs">撤销</button></span>), { duration: 8000 });
   };
 
   const handleDeleteClick = (t: Task) => {
@@ -66,7 +67,6 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
     return () => document.removeEventListener('mousedown', close);
   }, [ctxMenu]);
 
-  // 测量菜单实际尺寸并调整位置
   useLayoutEffect(() => {
     if (!ctxMenu || !ctxMenuRef.current) return;
     const menu = ctxMenuRef.current;
@@ -86,13 +86,13 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
     }
   }, [ctxMenu]);
 
-  const [leftWidth, setLeftWidth] = useState(() => Number(localStorage.getItem('unifiedLeftWidth')) || 260);
+  const [leftWidth, setLeftWidth] = useState(() => Number(localStorage.getItem('unifiedLeftWidth')) || 272);
   const handleResizeStart = (e: React.MouseEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = leftWidth;
     const onMove = (ev: MouseEvent) => {
-      setLeftWidth(Math.max(180, Math.min(480, startW + ev.clientX - startX)));
+      setLeftWidth(Math.max(196, Math.min(480, startW + ev.clientX - startX)));
     };
     const onUp = () => {
       localStorage.setItem('unifiedLeftWidth', String(leftWidth));
@@ -103,7 +103,6 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
     document.addEventListener('mouseup', onUp);
   };
 
-  // Keyboard
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const idx = tasks.findIndex((t) => t.id === selectedTaskId);
@@ -117,73 +116,75 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
 
   return (
     <>
-    <div className="flex-1 min-h-0 flex gap-0 overflow-hidden w-full">
-      {/* Left list */}
-      <div className="shrink-0 flex flex-col min-h-0" style={{ width: leftWidth }}>
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-            <div className="flex-1 min-h-0 overflow-y-auto px-2">
-              {tasks.map((task) => (
-                <SortableItem key={task.id} task={task} isSelected={selectedTaskId === task.id}
-                  onSelect={() => setSelectedTaskId(task.id)}
-                  onContextMenu={(ctx) => setCtxMenu(ctx)}
-                  updateTask={updateTask} />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
+      <div className="flex-1 min-h-0 flex gap-0 overflow-hidden w-full border-t border-[var(--line-hairline)] pt-2">
+        {/* Left list */}
+        <div className="shrink-0 flex flex-col min-h-0" style={{ width: leftWidth }}>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+              <div className="flex-1 min-h-0 overflow-y-auto scroll-panel scroll-gutter space-y-1 pr-1 pb-6">
+                {tasks.map((task) => (
+                  <SortableItem key={task.id} task={task} isSelected={selectedTaskId === task.id}
+                    onSelect={() => setSelectedTaskId(task.id)}
+                    onContextMenu={(ctx) => setCtxMenu(ctx)}
+                    updateTask={updateTask} />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        </div>
+
+        {/* Architectural hairline splitter */}
+        <div onMouseDown={handleResizeStart}
+          className="w-3 shrink-0 cursor-col-resize group flex items-stretch justify-center select-none">
+          <div className="w-px bg-[var(--line-hairline)] group-hover:bg-[var(--line-strong)] transition-colors" />
+        </div>
+
+        {/* Right detail editorial canvas: TaskDetail owns fixed chrome + independent scroll viewport */}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+          {selectedTask ? <TaskDetail key={selectedTask.id} compactTop /> : tasks.length > 0 && (
+            <div className="flex items-center justify-center h-full text-[var(--ink-tertiary)] text-[13px]">选择左侧任务查看详情</div>
+          )}
+        </div>
       </div>
 
-      {/* Divider */}
-      <div onMouseDown={handleResizeStart}
-        className="w-1.5 shrink-0 cursor-col-resize hover:bg-[#7C72F6]/30 transition-colors rounded-full mx-0.5" />
-
-      {/* Right detail */}
-      <div className="flex-1 min-w-0 overflow-y-auto px-2">
-        {selectedTask ? <TaskDetail key={selectedTask.id} /> : tasks.length > 0 && (
-          <div className="flex items-center justify-center h-full text-[#9CA3AF] text-sm">选择左侧任务查看详情</div>
-        )}
-      </div>
-    </div>
-
-    {/* Context menu */}
-    {ctxMenu && (
-      <Portal>
-        <div className="fixed inset-0 z-40" onClick={() => setCtxMenu(null)} />
-        <div ref={ctxMenuRef} style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          className="fixed z-[200] popover-surface border rounded-lg shadow-xl py-1 w-[160px]">
-          <div className="px-3 py-1.5 text-xs text-[#6B7280] border-b border-[#F3F4F6] dark:border-white/[0.07] mb-1 truncate">{ctxMenu.task.title}</div>
-          <button onClick={() => { updateTask.mutate({ id: ctxMenu.task.id, is_completed: !ctxMenu.task.is_completed }); setCtxMenu(null); }}
-            className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] transition-colors">
-            {ctxMenu.task.is_completed ? <><RotateCcw size={15} className="text-[#6B7280]" /> 标记未完成</> : <><Check size={15} className="text-[#7C72F6]" /> 标记完成</>}
-          </button>
-          <div className="border-t border-[#F3F4F6] dark:border-white/[0.07] mt-1 pt-1">
-            <button onClick={() => handleDeleteClick(ctxMenu.task)}
-              className="w-full flex items-center gap-3 px-3 py-2 text-sm hover:bg-red-50 text-red-600 transition-colors">
-              <Trash2 size={15} /> 删除
+      {/* Context menu */}
+      {ctxMenu && (
+        <Portal>
+          <div className="fixed inset-0 z-40" onClick={() => setCtxMenu(null)} />
+          <div ref={ctxMenuRef} style={{ left: ctxMenu.x, top: ctxMenu.y }}
+            className="fixed z-[200] popover-surface border rounded-xl p-1 w-[164px]">
+            <div className="px-2.5 py-1.5 text-[11.5px] text-[var(--ink-tertiary)] border-b border-[var(--line-hairline)] mb-1 truncate">{ctxMenu.task.title}</div>
+            <button onClick={() => { updateTask.mutate({ id: ctxMenu.task.id, is_completed: !ctxMenu.task.is_completed }); setCtxMenu(null); }}
+              className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors">
+              {ctxMenu.task.is_completed ? <><RotateCcw size={14} className="text-[var(--ink-tertiary)]" /> 标记未完成</> : <><Check size={14} className="text-[var(--ink-primary)]" /> 标记完成</>}
             </button>
-          </div>
-        </div>
-      </Portal>
-    )}
-
-    {/* Delete confirm dialog */}
-    {deleteConfirmTask && (
-      <Portal>
-        <div className="fixed inset-0 z-[300] bg-black/40 flex items-center justify-center" onClick={() => setDeleteConfirmTask(null)}>
-          <div className="bg-white dark:bg-[#1e1e32] rounded-2xl shadow-2xl p-6 mx-4 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
-            <p className="text-sm text-[#111827] dark:text-white/90 mb-1 font-medium">确认删除</p>
-            <p className="text-[13px] text-[#6B7280] mb-5">此任务包含 {deleteConfirmTask.children?.length || 0} 个子任务，删除后将一并移除，不可恢复。</p>
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setDeleteConfirmTask(null)}
-                className="px-4 py-2 rounded-lg text-[13px] text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors">取消</button>
-              <button onClick={() => { const t = deleteConfirmTask; setDeleteConfirmTask(null); doDelete(t!); }}
-                className="px-4 py-2 rounded-lg text-[13px] bg-[#EF4444] text-white hover:bg-red-600 transition-colors font-medium">删除</button>
+            <div className="border-t border-[var(--line-hairline)] mt-1 pt-1">
+              <button onClick={() => handleDeleteClick(ctxMenu.task)}
+                className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors">
+                <Trash2 size={14} /> 删除
+              </button>
             </div>
           </div>
-        </div>
-      </Portal>
-    )}
+        </Portal>
+      )}
+
+      {/* Delete confirm dialog */}
+      {deleteConfirmTask && (
+        <Portal>
+          <div className="fixed inset-0 z-[300] bg-[var(--scrim)] flex items-center justify-center" onClick={() => setDeleteConfirmTask(null)}>
+            <div className="popover-surface border rounded-xl p-6 mx-4 max-w-sm w-full" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[14.5px] text-[var(--ink-primary)] mb-1.5 font-semibold">确认删除</p>
+              <p className="text-[13px] text-[var(--ink-secondary)] leading-relaxed mb-5">此任务包含 {deleteConfirmTask.children?.length || 0} 个子任务，删除后将一并移除，不可恢复。</p>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setDeleteConfirmTask(null)}
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
+                <button onClick={() => { const t = deleteConfirmTask; setDeleteConfirmTask(null); doDelete(t!); }}
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium">删除</button>
+              </div>
+            </div>
+          </div>
+        </Portal>
+      )}
     </>
   );
 }
@@ -203,6 +204,8 @@ function SortableItem({ task, isSelected, onSelect, onContextMenu, updateTask }:
   const isMultiSelected = selectedTaskIds.has(task.id);
   const isSuspended = task.is_suspended;
   const isAbandoned = task.is_abandoned;
+  const overdue = !isSuspended && !isAbandoned && isOverdue(task.due_date);
+  const active = isSelected || isMultiSelected;
 
   const handleClick = () => {
     if (selectionMode) { toggleTaskSelection(task.id); return; }
@@ -216,39 +219,62 @@ function SortableItem({ task, isSelected, onSelect, onContextMenu, updateTask }:
         e.preventDefault();
         onContextMenu({ x: e.clientX, y: e.clientY, rawX: e.clientX, rawY: e.clientY, task });
       }}
-      className={cn('px-3 py-2 rounded-lg cursor-pointer transition-colors mb-0.5 select-none',
+      className={cn(
+        'relative overflow-hidden px-2.5 py-2 rounded-lg border cursor-pointer transition-colors duration-150 select-none',
         isDragging && 'opacity-50 z-50',
-        (isSelected || isMultiSelected) ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6]' : 'hover:bg-[#F3F4F6] dark:hover:bg-white/[0.04] text-[#111827] dark:text-white/90')}>
-      <div className="flex items-center gap-2">
+        active
+          ? 'bg-[var(--surface-selected)] border-[var(--line-strong)] text-[var(--ink-primary)] font-medium'
+          : 'task-card-surface text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+        overdue && !task.is_completed && !active && 'task-card-overdue',
+        (task.is_completed || isSuspended || isAbandoned) && 'opacity-65',
+      )}>
+      <div className="flex items-center gap-2.5">
         {selectionMode ? (
           <button onClick={(e) => { e.stopPropagation(); toggleTaskSelection(task.id); }}
-            className={cn('w-[16px] h-[16px] rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors',
-              isMultiSelected ? 'bg-[#7C72F6] border-[#7C72F6] text-white' : 'border-[#D1D5DB]')}>
+            className={cn('w-[15px] h-[15px] rounded-[4px] border-[1.5px] flex items-center justify-center flex-shrink-0 transition-colors',
+              isMultiSelected ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-primary-ink)]' : 'border-[var(--line-strong)]')}>
             {isMultiSelected && <svg width="8" height="8" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
           </button>
         ) : isSuspended ? (
           <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_suspended: false }); }}
-            className="flex items-center justify-center flex-shrink-0 text-[#9CA3AF] hover:text-[#6B7280] transition-colors">
-            <PauseCircle size={16} />
+            className="flex items-center justify-center flex-shrink-0 text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] transition-colors">
+            <PauseCircle size={15} strokeWidth={1.6} />
           </button>
         ) : isAbandoned ? (
           <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_abandoned: false }); }}
-            className="flex items-center justify-center flex-shrink-0 text-[#EF4444] hover:text-red-500 transition-colors">
-            <XCircle size={16} />
+            className="flex items-center justify-center flex-shrink-0 text-[var(--signal-danger)] opacity-80 transition-opacity">
+            <XCircle size={15} strokeWidth={1.6} />
           </button>
         ) : (
           <button onClick={(e) => { e.stopPropagation(); updateTask.mutate({ id: task.id, is_completed: !task.is_completed }); }}
-            className={cn('w-[16px] h-[16px] rounded-full border-[2px] flex items-center justify-center flex-shrink-0 transition-colors',
-              task.is_completed ? 'bg-[#7C72F6] border-[#7C72F6] text-white' : 'border-[#D1D5DB] hover:border-[#7C72F6]')}>
+            className={cn(
+              'w-[15px] h-[15px] rounded-full border-[1.5px] flex items-center justify-center flex-shrink-0 transition-colors pressable',
+              task.is_completed
+                ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
+                : overdue
+                  ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+                  : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
+            )}>
             {task.is_completed && <svg width="8" height="8" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
           </button>
         )}
-        {(task.children_count || 0) > 0 && <ChevronRight size={12} className="shrink-0 text-[#9CA3AF]" />}
-        <span className={cn('text-[13px] truncate flex-1', task.is_completed && !isAbandoned && 'line-through text-[#9CA3AF]', isSuspended && 'text-[#9CA3AF]', isAbandoned && 'line-through text-red-400/70')}>
-          {task.is_pinned && <Pin size={10} className="inline mr-1 text-[#7C72F6]" />}{task.source === 'agent' && <Sparkles size={10} className="inline mr-1 text-[#7C72F6]" />}{task.title}
+        <span className={cn(
+          'text-[13px] truncate flex-1',
+          task.is_completed && !isAbandoned && 'line-through text-[var(--ink-tertiary)] font-normal',
+          isSuspended && 'text-[var(--ink-tertiary)] italic',
+          isAbandoned && 'line-through text-[var(--ink-tertiary)]',
+          !task.is_completed && !isSuspended && !isAbandoned && 'text-[var(--ink-primary)]',
+        )}>
+          {task.title}
         </span>
-        {task.priority > 0 && <Flag size={10} className={priorityColors[task.priority]} />}
-        {(task.children_count || 0) > 0 && <span className="text-[10px] text-[#9CA3AF]">{task.children_count}</span>}
+        {task.is_pinned && <Pin size={10.5} className="shrink-0 text-[var(--ink-tertiary)]" />}
+        {task.source === 'agent' && <Sparkles size={10.5} className="shrink-0 text-[var(--accent-ink)]" />}
+        {(task.children_count || 0) > 0 && (
+          <span className="px-1 py-[0.5px] rounded bg-[var(--chip-surface)] text-[10px] tabular-nums text-[var(--ink-tertiary)] shrink-0">
+            {task.children_count}
+          </span>
+        )}
+        {task.priority > 0 && <Flag size={10.5} strokeWidth={1.75} className={cn('shrink-0', priorityColors[task.priority])} />}
       </div>
     </div>
   );

@@ -59,11 +59,31 @@ describe('TaskDetailPanel', () => {
     expect(screen.getByLabelText('\u5173\u95ed')).toBeInTheDocument();
   });
 
+  it('keeps outer aside non-scrolling so close button and resize handle stay fixed', () => {
+    mockStoreState.selectedTaskId = 'task-1';
+    renderWithProviders(<TaskDetailPanel />);
+    const aside = document.querySelector('aside');
+    expect(aside).toHaveClass('overflow-hidden');
+    expect(aside).not.toHaveClass('overflow-y-auto');
+  });
+
   it('keeps the panel mounted while detail edits are dirty', () => {
     mockStoreState.selectedTaskId = 'task-1';
     mockStoreState.isDetailDirty = true;
     mockStoreState.detailSaveStatus = 'saving';
     renderWithProviders(<TaskDetailPanel />);
+    expect(document.querySelector('aside')).toBeInTheDocument();
+  });
+
+  it('suppresses side panel in unified mode on task-list routes but opens on calendar/dashboard', () => {
+    mockStoreState.selectedTaskId = 'task-1';
+    mockStoreState.taskViewMode = 'unified';
+
+    const { unmount } = renderWithProviders(<TaskDetailPanel />, { initialEntries: ['/date/all'] });
+    expect(document.querySelector('aside')).not.toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(<TaskDetailPanel />, { initialEntries: ['/calendar/month'] });
     expect(document.querySelector('aside')).toBeInTheDocument();
   });
 });

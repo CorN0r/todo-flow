@@ -24,12 +24,16 @@ export function SubtaskReminderButton({ child }: { child: Task }) {
           e.stopPropagation();
           const rect = btnRef.current?.getBoundingClientRect();
           if (rect) {
+            const popW = 276;
+            const popH = 380;
             const spaceBelow = window.innerHeight - rect.bottom;
-            const left = Math.max(4, Math.min(rect.left, window.innerWidth - 248));
-            if (spaceBelow >= 300) {
-              setMenuPos({ top: rect.bottom + 4, left });
+            const left = Math.max(8, Math.min(rect.right - popW, window.innerWidth - popW - 8));
+            if (spaceBelow >= popH + 8) {
+              setMenuPos({ top: rect.bottom + 6, left });
+            } else if (rect.top >= popH + 8) {
+              setMenuPos({ bottom: window.innerHeight - rect.top + 6, left });
             } else {
-              setMenuPos({ bottom: window.innerHeight - rect.top + 4, left });
+              setMenuPos({ top: Math.max(8, window.innerHeight - popH - 8), left });
             }
           } else {
             setMenuPos(null);
@@ -39,8 +43,8 @@ export function SubtaskReminderButton({ child }: { child: Task }) {
         className={cn(
           'shrink-0 p-1 rounded transition-colors',
           hasReminder
-            ? 'text-[#7C72F6] hover:bg-[#7C72F6]/[0.08]'
-            : 'text-[#9CA3AF] hover:text-[#6B7280] hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06]',
+            ? 'text-[var(--accent-ink)] hover:bg-[var(--surface-hover)]'
+            : 'text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
         )}
         title="管理提醒"
       >
@@ -50,7 +54,7 @@ export function SubtaskReminderButton({ child }: { child: Task }) {
         <Portal>
           <div className="fixed inset-0 z-[260]" onClick={() => setOpen(false)} aria-hidden="true" />
           <div
-            className="fixed z-[270] popover-surface border rounded-xl shadow-xl p-3 min-w-[240px]"
+            className="fixed z-[270] popover-surface border rounded-xl shadow-[var(--popover-shadow)] overflow-hidden"
             style={menuPos ?? {}}
           >
             <ReminderList taskId={child.id} dueDate={child.due_date} />

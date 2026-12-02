@@ -46,7 +46,7 @@ export function SubtaskDescription({ taskId, description, editing, onEditingChan
     const text = stripHtml(description);
     if (!text) return null;
     return (
-      <p className="text-[12px] text-[#9CA3AF] truncate cursor-text" onClick={() => onEditingChange(true)} title="点击编辑描述">
+      <p className="text-[11.5px] leading-[1.45] text-[var(--ink-tertiary)] opacity-75 truncate cursor-text" onClick={() => onEditingChange(true)} title="点击编辑描述">
         {text}
       </p>
     );
@@ -68,7 +68,7 @@ export function SubtaskDescription({ taskId, description, editing, onEditingChan
       }}
       placeholder="添加执行说明..."
       rows={1}
-      className="w-full text-[12px] px-1.5 py-1 rounded bg-[#F3F4F6] dark:bg-white/[0.08] outline-none ring-1 ring-[#7C72F6]/40 text-[#111827] dark:text-white/80 placeholder:text-[#9CA3AF] resize-none overflow-hidden"
+      className="w-full text-[12px] px-1.5 py-1 rounded bg-[var(--surface-elevated)] border border-[var(--line-strong)] outline-none text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] resize-none overflow-hidden"
     />
   );
 }
