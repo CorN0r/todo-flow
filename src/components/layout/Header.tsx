@@ -18,7 +18,6 @@ const themes: { key: 'light' | 'dark' | 'system' | 'glass' | 'warm' | 'lumina'; 
 export function Header() {
   const { setTheme } = useTheme();
   const theme = useUIStore((s) => s.theme);
-  const isGlass = theme === 'glass';
   const currentIdx = themes.findIndex((t) => t.key === theme);
   const nextTheme = themes[(currentIdx + 1) % themes.length];
   const [maximized, setMaximized] = useState(false);
@@ -33,34 +32,36 @@ export function Header() {
     return () => { unlisten?.(); };
   }, []);
 
+  const iconBtn = 'w-8 h-8 flex items-center justify-center rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-150';
+
   return (
     <header
-      className={`h-10 flex items-center shrink-0 select-none border-b ${
-        isGlass
-          ? 'bg-[rgba(10,10,30,0.55)] backdrop-blur-[20px] border-white/[0.06]'
-          : 'bg-white dark:bg-[#1e1e32] border-[#F3F4F6] dark:border-white/[0.06]'
-      }`}
+      className="h-11 px-3 flex items-center shrink-0 select-none bg-transparent"
       data-tauri-drag-region="deep"
     >
       <div className="flex-1" />
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <SearchBar />
+        <div className="w-px h-3.5 bg-[var(--line-hairline)] mx-1.5" aria-hidden="true" />
         <div className="flex items-center gap-0.5">
-        <button onClick={() => setTheme(nextTheme.key)} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors" title={`主题: ${theme}`} aria-label={`切换主题: ${theme}`}>
-          {(() => { const Icon = themes.find((t) => t.key === theme)?.icon || Sun; return <Icon size={15} className="text-[#9CA3AF]" />; })()}
-        </button>
-        <button onClick={() => hideToTray()} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors" title="隐藏到浮窗" aria-label="隐藏到浮窗">
-          <PanelBottom size={16} className="text-[#9CA3AF]" />
-        </button>
-        <button onClick={() => { getCurrentWindow().minimize().catch(() => {}); }} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors" title="最小化" aria-label="最小化">
-          <Minus size={14} className="text-[#9CA3AF]" />
-        </button>
-        <button onClick={() => { getCurrentWindow().toggleMaximize().catch(() => {}); }} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-[#F3F4F6] dark:hover:bg-white/[0.06] transition-colors" title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'}>
-          {maximized ? <Copy size={12} className="text-[#9CA3AF]" /> : <Square size={12} className="text-[#9CA3AF]" />}
-        </button>
-        <button onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="w-9 h-9 flex items-center justify-center rounded-md hover:bg-red-500 hover:text-white transition-colors" title="关闭" aria-label="关闭">
-          <X size={16} className="text-[#9CA3AF]" />
-        </button>
+          <button onClick={() => setTheme(nextTheme.key)} className={iconBtn} title={`主题: ${theme}`} aria-label={`切换主题: ${theme}`}>
+            {(() => { const Icon = themes.find((t) => t.key === theme)?.icon || Sun; return <Icon size={14} strokeWidth={1.75} />; })()}
+          </button>
+          <button onClick={() => hideToTray()} className={iconBtn} title="隐藏到浮窗" aria-label="隐藏到浮窗">
+            <PanelBottom size={14} strokeWidth={1.75} />
+          </button>
+        </div>
+        <div className="w-px h-3.5 bg-[var(--line-hairline)] mx-1" aria-hidden="true" />
+        <div className="flex items-center gap-0.5">
+          <button onClick={() => { getCurrentWindow().minimize().catch(() => {}); }} className={iconBtn} title="最小化" aria-label="最小化">
+            <Minus size={13} strokeWidth={1.75} />
+          </button>
+          <button onClick={() => { getCurrentWindow().toggleMaximize().catch(() => {}); }} className={iconBtn} title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'}>
+            {maximized ? <Copy size={11} strokeWidth={1.75} /> : <Square size={11} strokeWidth={1.75} />}
+          </button>
+          <button onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="w-8 h-8 flex items-center justify-center rounded-md text-[var(--ink-tertiary)] hover:bg-[var(--signal-danger)] hover:text-white transition-colors duration-150" title="关闭" aria-label="关闭">
+            <X size={14} strokeWidth={1.75} />
+          </button>
         </div>
       </div>
     </header>

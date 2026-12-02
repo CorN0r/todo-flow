@@ -1,19 +1,19 @@
 import i18n from '../i18n';
 
 export const priorityColors: Record<number, string> = {
-  0: 'text-[#9CA3AF]',
-  1: 'text-[#3B82F6]',
-  2: 'text-[#F59E0B]',
-  3: 'text-[#F97316]',
-  4: 'text-[#EF4444]',
+  0: 'text-[var(--ink-tertiary)]',
+  1: 'text-[#46688A] dark:text-[#7B9EC2]',
+  2: 'text-[#9A7228] dark:text-[#CFA868]',
+  3: 'text-[#A86424] dark:text-[#CFA05E]',
+  4: 'text-[#B83B3B] dark:text-[#D96B6B]',
 };
 
 export const PRIORITY_HEX: Record<number, string> = {
-  0: '#9CA3AF',
-  1: '#3B82F6',
-  2: '#F59E0B',
-  3: '#F97316',
-  4: '#EF4444',
+  0: '#8C8B85',
+  1: '#46688A',
+  2: '#9A7228',
+  3: '#A86424',
+  4: '#B83B3B',
 };
 
 export function getPriorityLabels(): Record<number, string> {

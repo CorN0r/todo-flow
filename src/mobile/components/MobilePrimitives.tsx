@@ -42,7 +42,7 @@ export function MobilePage({
 
 export function MobilePageContent({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[var(--mobile-space-page-x)] pt-4', className)}>
+    <div className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto scroll-hidden px-[var(--mobile-space-page-x)] pt-4', className)}>
       {children}
     </div>
   );
@@ -140,7 +140,7 @@ export function MobileBottomSheet({
             <X aria-hidden className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 overflow-y-auto">{children}</div>
+        <div className="min-h-0 overflow-y-auto scroll-hidden">{children}</div>
       </section>
     </div>
   );

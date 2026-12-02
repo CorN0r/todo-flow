@@ -211,7 +211,7 @@ export function MobileTasksPage() {
           />
         </label>
 
-        <div className="-mx-1 flex shrink-0 gap-2 overflow-x-auto px-1 pb-1" aria-label={t('filter.statusMenu')}>
+        <div className="-mx-1 flex shrink-0 gap-2 overflow-x-auto scroll-hidden px-1 pb-1" aria-label={t('filter.statusMenu')}>
           {TASK_STATUS_FILTERS.map((status) => (
             <div key={status} className="shrink-0">
               <MobileChip active={filter === status} onClick={() => setFilter(status)}>

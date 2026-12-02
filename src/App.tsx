@@ -67,8 +67,8 @@ function LegacyViewRedirect({ view }: { view: TaskViewMode }) {
 export function MainRoutes() {
   return (
     <Suspense fallback={
-      <div className="h-full flex items-center justify-center text-[#7C72F6]">
-        <Loader2 className="w-8 h-8 animate-spin" />
+      <div className="h-full flex items-center justify-center text-[var(--ink-tertiary)]">
+        <Loader2 className="w-6 h-6 animate-spin" />
       </div>
     }>
       <Routes>
@@ -188,32 +188,44 @@ function MainLayout() {
     return () => { cancelled = true; unlisten?.(); };
   }, [navigate]);
 
+  const hasBackdrop = isGlass || isWarm;
+
   return (
-    <div className="flex h-screen overflow-hidden bg-white dark:bg-[#1e1e32] text-[#111827] dark:text-white/90 relative" onContextMenu={(e) => e.preventDefault()}>
-      {/* Glass theme background gradient */}
+    <div
+      className={`flex h-screen overflow-hidden text-[var(--ink-primary)] relative ${hasBackdrop ? 'bg-transparent' : 'bg-[var(--surface-canvas)]'}`}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {/* Glass theme — luminous sapphire & crystal-iris aurora backdrop for real frosted refraction */}
       {isGlass && (
         <>
-          <div className="fixed inset-0 z-[-1] pointer-events-none"
+          <div className="fixed inset-0 z-0 pointer-events-none"
             style={{
-              background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 30%, #0f3460 60%, #1a1a2e 100%)',
+              background: 'linear-gradient(135deg, #161830 0%, #152346 36%, #103766 72%, #191B38 100%)',
             }}
           />
-          <div className="fixed inset-0 z-[-1] pointer-events-none opacity-30"
+          <div className="fixed inset-0 z-0 pointer-events-none opacity-50"
             style={{
-              background: 'radial-gradient(ellipse at 20% 50%, rgba(124,114,246,0.15) 0%, transparent 50%), radial-gradient(ellipse at 80% 20%, rgba(167,139,250,0.1) 0%, transparent 50%), radial-gradient(ellipse at 50% 80%, rgba(99,102,241,0.08) 0%, transparent 50%)',
+              background: 'radial-gradient(ellipse 56% 50% at 16% 36%, rgba(124,112,248,0.22) 0%, transparent 60%), radial-gradient(ellipse 48% 42% at 84% 18%, rgba(86,142,235,0.14) 0%, transparent 56%), radial-gradient(ellipse 54% 46% at 54% 86%, rgba(108,96,232,0.16) 0%, transparent 58%)',
             }}
           />
         </>
       )}
-      {/* Warm theme background gradient */}
+      {/* Warm theme — smoked walnut-charcoal study gradient with soft brass hearth glow */}
       {isWarm && (
-        <div className="fixed inset-0 z-[-1] pointer-events-none"
-          style={{
-            background: 'linear-gradient(135deg, #161514 0%, #1c1a17 40%, #22201c 100%)',
-          }}
-        />
+        <>
+          <div className="fixed inset-0 z-0 pointer-events-none"
+            style={{
+              background: 'linear-gradient(140deg, #171411 0%, #1B1815 52%, #201C18 100%)',
+            }}
+          />
+          <div className="fixed inset-0 z-0 pointer-events-none"
+            style={{
+              background: 'radial-gradient(ellipse 65% 50% at 82% 12%, rgba(207, 160, 76, 0.075) 0%, transparent 65%)',
+            }}
+          />
+        </>
       )}
-      <div className="flex h-full w-full">
+      <div className="relative z-10 flex h-full w-full">
         <ErrorBoundary>
           <Sidebar />
         </ErrorBoundary>
@@ -221,14 +233,13 @@ function MainLayout() {
           <ErrorBoundary>
             <Header />
           </ErrorBoundary>
-          <main className={`flex-1 min-h-0 ${isGlass ? 'bg-transparent' : 'bg-white dark:bg-[#1e1e32]'}`}
-            style={{ padding: '16px 24px 0 24px' }}>
-            <div className="h-full overflow-y-auto">
-            <ErrorBoundary>
-              <MainRoutes />
-            </ErrorBoundary>
-          </div>
-        </main>
+          <main className={`flex-1 min-h-0 overflow-hidden ${hasBackdrop ? 'bg-transparent' : 'bg-[var(--surface-canvas)]'}`}>
+            <div className="h-full w-full overflow-hidden">
+              <ErrorBoundary>
+                <MainRoutes />
+              </ErrorBoundary>
+            </div>
+          </main>
         </div>
         <TaskDetailPanel />
         <ErrorBoundary><CommandPalette /></ErrorBoundary>
@@ -236,7 +247,7 @@ function MainLayout() {
         <ErrorBoundary><OnboardingOverlay /></ErrorBoundary>
       </div>
       <PomodoroSync />
-      <Toaster position="bottom-right" richColors />
+      <Toaster position="bottom-right" />
     </div>
   );
 }

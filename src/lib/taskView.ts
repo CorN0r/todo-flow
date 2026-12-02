@@ -1,8 +1,12 @@
 import type { TaskViewMode } from '../stores/uiStore';
 
-// 一体式、看板、四象限要占满剩余高度、在内部滚动;列表和便签墙跟着页面滚动。调用方自己带 `flex-1`
+// 列表与便签墙是单一纵流滚动视口;一体式、看板、四象限是占满剩余高度并在各自栏内滚动的多栏画布
+export function isFlowTaskView(mode: TaskViewMode): boolean {
+  return mode === 'list' || mode === 'wall';
+}
+
 export function taskViewBodyClass(mode: TaskViewMode) {
-  return mode === 'list' || mode === 'wall'
-    ? 'min-h-0 overflow-y-auto pb-6'
+  return isFlowTaskView(mode)
+    ? 'min-h-0 overflow-y-auto scroll-page pb-8'
     : 'min-h-0 flex flex-col overflow-hidden';
 }
