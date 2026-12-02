@@ -1,12 +1,17 @@
-﻿import { useCallback, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Plus, Repeat, X, Check } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '../../lib/cn';
 import { useCalendarStore } from '../../stores/calendarStore';
-import { useCalendarEvents } from '../../hooks/useCalendarEvents';
+import { useCalendarEvents, type CalendarEvent } from '../../hooks/useCalendarEvents';
 import { useUIStore } from '../../stores/uiStore';
-import { useUpdateTask } from '../../hooks/useTasks';
+import { useCreateTask, useUpdateTask } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
 import { getHolidayName } from '../../lib/holidays';
+import { hexToRgba } from '../../lib/priority';
+import { buildTagMap } from '../../lib/tagTree';
+import { extractDueTime } from '../../lib/calendarHelpers';
 import {
   startOfMonth,
   endOfMonth,
@@ -15,7 +20,13 @@ import {
   addDays,
   isToday,
   format,
+  todayISO,
+  withPreservedTime,
 } from '../../lib/date';
+import { Portal } from '../shared/Portal';
+import { menuSurface } from '../workspace/popupSurface';
+import { CalendarBacklogRail } from './CalendarBacklogRail';
+import type { Task } from '../../types/task';
 import {
   DndContext,
   DragOverlay,
@@ -29,52 +40,100 @@ import {
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 
-function DraggableTask({ ev, dateKey, tagColor }: {
-  ev: ReturnType<typeof useCalendarEvents>['eventsByDate'][string][0];
+function DraggableTask({
+  ev,
+  dateKey,
+  tagColor,
+  isOverdue,
+}: {
+  ev: CalendarEvent;
   dateKey: string;
   tagColor?: string;
+  isOverdue: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `task-${ev.task.id}`,
-    data: { taskId: ev.task.id, fromDate: dateKey },
+    data: {
+      taskId: ev.task.id,
+      fromDate: dateKey,
+      originalDueDate: ev.task.due_date,
+      title: ev.title,
+    },
   });
 
-  const style = transform ? {
-    transform: CSS.Translate.toString(transform),
-  } : undefined;
-
+  const style = transform ? { transform: CSS.Translate.toString(transform) } : undefined;
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
-  const color = tagColor || '#6366f1';
+  const dueTime = extractDueTime(ev.task.due_date);
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={cn(isDragging && 'opacity-40')}
-    >
+    <div ref={setNodeRef} style={style} className={cn(isDragging && 'opacity-35')}>
       <button
+        type="button"
         {...attributes}
         {...listeners}
         onClick={(e) => {
           e.stopPropagation();
           setSelectedTaskId(ev.task.id);
         }}
-        className="w-full text-left text-xs px-1 py-0.5 rounded truncate block transition-colors cursor-grab active:cursor-grabbing"
-        style={ev.task.is_completed ? {} : {
-          backgroundColor: color,
-          color: '#ffffff',
-        }}
+        title={`${ev.title}${dueTime ? ` · ${dueTime}` : ''}${isOverdue ? '（已逾期）' : ''}`}
+        className={cn(
+          'w-full text-left text-[11.5px] leading-[15px] px-1.5 py-[3px] rounded-[5px] flex items-center gap-1 transition-colors cursor-grab active:cursor-grabbing',
+          ev.task.is_completed
+            ? 'text-[var(--ink-muted)] line-through hover:bg-[var(--surface-hover)]'
+            : 'text-[var(--ink-primary)] border-l-[2.5px] hover:brightness-95 dark:hover:brightness-110',
+        )}
+        style={
+          ev.task.is_completed
+            ? undefined
+            : isOverdue
+              ? {
+                  borderLeftColor: 'var(--signal-danger)',
+                  backgroundColor: 'var(--signal-danger-soft)',
+                }
+              : {
+                  borderLeftColor: tagColor || 'var(--accent-ink)',
+                  backgroundColor: tagColor ? hexToRgba(tagColor, 0.1) : 'var(--surface-recessed)',
+                }
+        }
       >
-        <span className={cn(ev.task.is_completed && 'bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280] line-through rounded px-0.5')}>
-          {ev.title}
-        </span>
+        {dueTime && (
+          <span className="tabular-nums text-[10.5px] text-[var(--ink-tertiary)] shrink-0">
+            {dueTime}
+          </span>
+        )}
+        <span className="truncate flex-1">{ev.title}</span>
+        {ev.task.recurrence && (
+          <Repeat size={10} className="shrink-0 text-[var(--ink-tertiary)] opacity-75" />
+        )}
       </button>
     </div>
   );
 }
 
-function DroppableDay({ dateKey, isCurrentMonth, isWeekend, children }: {
-  dateKey: string; isCurrentMonth: boolean; isWeekend: boolean; children: React.ReactNode;
+function GhostTaskChip({ ev }: { ev: CalendarEvent }) {
+  const dueTime = extractDueTime(ev.task.due_date);
+  return (
+    <div
+      title={`周期任务预计落点：${ev.title}`}
+      className="w-full text-left text-[11px] leading-[15px] px-1.5 py-[3px] rounded-[5px] flex items-center gap-1 border border-dashed border-[var(--line-subtle)] text-[var(--ink-tertiary)] bg-[var(--surface-recessed)]/45"
+    >
+      <Repeat size={10} className="shrink-0 opacity-75" />
+      {dueTime && <span className="tabular-nums shrink-0">{dueTime}</span>}
+      <span className="truncate flex-1">{ev.title}</span>
+    </div>
+  );
+}
+
+function DroppableDay({
+  dateKey,
+  isCurrentMonth,
+  isWeekend,
+  children,
+}: {
+  dateKey: string;
+  isCurrentMonth: boolean;
+  isWeekend: boolean;
+  children: React.ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `date-${dateKey}` });
 
@@ -82,32 +141,76 @@ function DroppableDay({ dateKey, isCurrentMonth, isWeekend, children }: {
     <div
       ref={setNodeRef}
       className={cn(
-        'min-h-[80px] border-r border-[#E5E7EB] dark:border-white/[0.06] last:border-r-0 p-1.5 hover:bg-[#F3F4F6] dark:hover:bg-white/[0.02] transition-colors relative',
-        !isCurrentMonth && 'bg-[#F3F4F6]/50 dark:bg-white/[0.01]',
-        isCurrentMonth && isWeekend && 'bg-[#FAFAFA] dark:bg-white/[0.015]',
-        isOver && 'bg-[#7C72F6]/[0.08] z-10',
+        'group/cell h-full min-h-0 min-w-0 overflow-hidden border-r border-[var(--line-hairline)] last:border-r-0 p-1.5 transition-colors relative flex flex-col',
+        !isCurrentMonth && 'bg-[var(--surface-recessed)]/55',
+        isCurrentMonth && isWeekend && 'bg-[var(--surface-recessed)]/25',
+        'hover:bg-[var(--surface-hover)]',
+        isOver && 'bg-[var(--surface-selected)] z-10',
       )}
     >
       {isOver && (
-        <div className="absolute inset-0 ring-2 ring-inset ring-[#7C72F6] pointer-events-none z-10" />
+        <div className="absolute inset-0 ring-1 ring-inset ring-[var(--accent-ink)] pointer-events-none z-10" />
       )}
       {children}
     </div>
   );
 }
 
-export function MonthView() {
-  const navigate = useNavigate();
-  const { currentDate, setCurrentDate, setViewMode } = useCalendarStore();
-  const { eventsByDate } = useCalendarEvents(currentDate, 'month');
-  const updateTask = useUpdateTask();
-  const { data: tags } = useTags();
-  const [activeDrag, setActiveDrag] = useState<{ id: string; title: string } | null>(null);
+interface MonthViewProps {
+  activeTasks?: Task[];
+}
 
-  const tagColorMap = useMemo(() => {
-    if (!tags) return new Map<string, string>();
-    return new Map(tags.map((t) => [t.id, t.color]));
-  }, [tags]);
+export function MonthView({ activeTasks = [] }: MonthViewProps) {
+  const navigate = useNavigate();
+  const {
+    currentDate,
+    weekStartsOn,
+    hideCompleted,
+    showGhosts,
+    backlogOpen,
+    tagFilterId,
+    setCurrentDate,
+    setViewMode,
+  } = useCalendarStore();
+  const { eventsByDate, ghostsByDate } = useCalendarEvents(currentDate, 'month', {
+    weekStartsOn,
+    hideCompleted,
+    showGhosts,
+    tagFilterId,
+    recurringTasks: activeTasks,
+  });
+  const updateTask = useUpdateTask();
+  const createTask = useCreateTask();
+  const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
+  const { data: tags } = useTags();
+
+  const [activeDrag, setActiveDrag] = useState<{ id: string; title: string } | null>(null);
+  const [inlineAddDate, setInlineAddDate] = useState<string | null>(null);
+  const [inlineTitle, setInlineTitle] = useState('');
+  const [overflowPopover, setOverflowPopover] = useState<{
+    dateKey: string;
+    date: Date;
+    pos: { top: number; left: number };
+  } | null>(null);
+  const [popoverAddTitle, setPopoverAddTitle] = useState('');
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [gridHeight, setGridHeight] = useState(0);
+
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) setGridHeight(h);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const tagMap = useMemo(() => buildTagMap(tags), [tags]);
+  const today = todayISO();
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -123,11 +226,11 @@ export function MonthView() {
   );
 
   const handleDragStart = (event: DragStartEvent) => {
-    const taskId = String(event.active.id).replace('task-', '');
-    const fromDate = event.active.data.current?.fromDate;
-    if (fromDate && eventsByDate[fromDate]) {
-      const ev = eventsByDate[fromDate].find((e) => e.task.id === taskId);
-      if (ev) setActiveDrag({ id: taskId, title: ev.title });
+    const data = event.active.data.current as
+      | { taskId?: string; title?: string }
+      | undefined;
+    if (data?.taskId) {
+      setActiveDrag({ id: data.taskId, title: data.title ?? '' });
     }
   };
 
@@ -137,19 +240,45 @@ export function MonthView() {
     if (!over) return;
 
     const targetDate = String(over.id).replace('date-', '');
-    const taskId = String(active.id).replace('task-', '');
-    const fromDate = active.data.current?.fromDate as string | undefined;
+    const data = active.data.current as
+      | { taskId?: string; fromDate?: string | null; originalDueDate?: string | null }
+      | undefined;
+    const taskId = data?.taskId;
+    const fromDate = data?.fromDate ?? null;
 
-    if (targetDate && taskId && fromDate && targetDate !== fromDate) {
-      updateTask.mutate({ id: taskId, due_date: targetDate });
+    if (targetDate && taskId && targetDate !== fromDate) {
+      const nextDue = withPreservedTime(targetDate, data?.originalDueDate);
+      const preserved = extractDueTime(nextDue);
+      updateTask.mutate({ id: taskId, due_date: nextDue });
+      toast.success(
+        `已改期至 ${targetDate.slice(5)}${preserved ? ` ${preserved}` : ''}`,
+      );
     }
   };
 
-  const monthStart = startOfMonth(currentDate);
-  const calStart = startOfWeek(monthStart);
-  const calEnd = endOfWeek(endOfMonth(currentDate));
+  const submitInlineCreate = (dateKey: string, titleText: string, clear: () => void) => {
+    const trimmed = titleText.trim();
+    if (!trimmed) {
+      clear();
+      return;
+    }
+    createTask.mutate({
+      title: trimmed,
+      due_date: dateKey,
+      tag_ids: tagFilterId ? [tagFilterId] : undefined,
+    });
+    clear();
+  };
 
-  const dayNames = ['日', '一', '二', '三', '四', '五', '六'];
+  const monthStart = startOfMonth(currentDate);
+  const calStart = startOfWeek(monthStart, { weekStartsOn });
+  const calEnd = endOfWeek(endOfMonth(currentDate), { weekStartsOn });
+
+  const dayNames =
+    weekStartsOn === 1
+      ? ['一', '二', '三', '四', '五', '六', '日']
+      : ['日', '一', '二', '三', '四', '五', '六'];
+
   const weeks: Date[][] = [];
   let day = calStart;
   while (day <= calEnd) {
@@ -161,84 +290,367 @@ export function MonthView() {
     weeks.push(week);
   }
 
-  const activeTask = activeDrag;
+  const popoverEvents = overflowPopover ? eventsByDate[overflowPopover.dateKey] || [] : [];
+  const popoverGhosts = overflowPopover ? ghostsByDate[overflowPopover.dateKey] || [] : [];
+
+  // 根据月历网格真实像素高度动态计算每格可安全容纳的任务条数量，确保既一屏铺满、又绝不溢出
+  const rowHeight = gridHeight > 0 ? gridHeight / weeks.length : 132;
+  const computeMaxVisible = (totalCount: number, hasInlineInput: boolean) => {
+    const overhead = 40 + (hasInlineInput ? 26 : 0); // p-1.5 (12) + header (28) + optional input (26)
+    const avail = Math.max(24, rowHeight - overhead);
+    const chipStep = 24; // 21px chip + 3px gap
+    const overflowRow = 18;
+    // 若全部条目都能直接放下，无需留出「+N 项」行
+    if (totalCount * chipStep - 3 <= avail) return totalCount;
+    return Math.max(1, Math.floor((avail - overflowRow + 3) / chipStep));
+  };
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
-      <div className="pb-6">
-        {/* Day headers */}
-        <div className="grid grid-cols-7 mb-1">
-          {dayNames.map((name) => (
-            <div key={name} className="text-center text-xs text-[#6B7280] py-1 font-medium">
-              {name}
-            </div>
-          ))}
+      <div className="flex-1 min-h-0 flex gap-4 px-6 md:px-9">
+        <div className="pb-4 flex-1 min-w-0 min-h-0 flex flex-col">
+          {/* Day headers */}
+          <div className="grid grid-cols-7 mb-1 shrink-0">
+            {dayNames.map((name) => (
+              <div
+                key={name}
+                className="text-center text-[11px] text-[var(--ink-tertiary)] py-1 font-medium tracking-wider"
+              >
+                {name}
+              </div>
+            ))}
+          </div>
+
+          {/* Calendar grid — 始终严丝合缝铺满当前视口（零裁切、零滚动），单元格内按行高动态折算 +N 项 */}
+          <div
+            ref={gridRef}
+            className="flex-1 min-h-0 border border-[var(--line-hairline)] rounded-xl bg-[var(--surface-elevated)] overflow-hidden grid"
+            style={{
+              gridTemplateRows: `repeat(${weeks.length}, minmax(0, 1fr))`,
+            }}
+          >
+            {weeks.map((week, wi) => (
+              <div
+                key={wi}
+                className="grid grid-cols-7 min-h-0 border-b border-[var(--line-hairline)] last:border-b-0"
+              >
+                {week.map((d, di) => {
+                  const dateKey = format(d, 'yyyy-MM-dd');
+                  const dayEvents = eventsByDate[dateKey] || [];
+                  const dayGhosts = ghostsByDate[dateKey] || [];
+                  const combined = [...dayEvents, ...dayGhosts];
+                  const activeCount = dayEvents.filter((ev) => !ev.task.is_completed).length;
+                  const overloaded = activeCount >= 4;
+                  const isCurrentMonth = d.getMonth() === currentDate.getMonth();
+                  const isTodayDate = isToday(d);
+                  const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+                  const holidayName = getHolidayName(dateKey);
+
+                  return (
+                    <DroppableDay
+                      key={di}
+                      dateKey={dateKey}
+                      isCurrentMonth={isCurrentMonth}
+                      isWeekend={isWeekend}
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-1 shrink-0">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => goToDay(d)}
+                            title="进入当日视图"
+                            className={cn(
+                              'text-[12px] w-6 h-6 flex items-center justify-center rounded-full tabular-nums transition-colors cursor-pointer shrink-0',
+                              isTodayDate
+                                ? 'bg-[var(--action-primary)] text-[var(--action-primary-ink)] font-semibold'
+                                : isCurrentMonth
+                                  ? 'text-[var(--ink-primary)] font-medium hover:bg-[var(--surface-active)]'
+                                  : 'text-[var(--ink-muted)] hover:bg-[var(--surface-active)]',
+                            )}
+                          >
+                            {d.getDate()}
+                          </button>
+                          {holidayName && (
+                            <span className="text-[10px] text-[var(--signal-warning)] truncate">
+                              {holidayName}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {activeCount > 0 && (
+                            <span
+                              title={overloaded ? `当日待办 ${activeCount} 项，负荷较高` : `待办 ${activeCount} 项`}
+                              className={cn(
+                                'text-[10.5px] tabular-nums px-1 rounded',
+                                overloaded
+                                  ? 'bg-[var(--signal-warning-soft)] text-[var(--signal-warning)] font-medium'
+                                  : 'text-[var(--ink-muted)]',
+                              )}
+                            >
+                              {activeCount}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`在 ${dateKey} 添加任务`}
+                            title={`在 ${dateKey} 快速添加任务`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setInlineAddDate(inlineAddDate === dateKey ? null : dateKey);
+                              setInlineTitle('');
+                            }}
+                            className="w-5 h-5 rounded flex items-center justify-center text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-active)] opacity-0 group-hover/cell:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
+                          >
+                            <Plus size={12} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {inlineAddDate === dateKey && (
+                        <form
+                          className="mb-1"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            submitInlineCreate(dateKey, inlineTitle, () => {
+                              setInlineAddDate(null);
+                              setInlineTitle('');
+                            });
+                          }}
+                        >
+                          <input
+                            autoFocus
+                            value={inlineTitle}
+                            onChange={(e) => setInlineTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setInlineAddDate(null);
+                                setInlineTitle('');
+                              }
+                            }}
+                            onBlur={() => {
+                              if (!inlineTitle.trim()) setInlineAddDate(null);
+                            }}
+                            placeholder="回车添加..."
+                            className="w-full text-[11.5px] px-1.5 py-0.5 rounded border border-[var(--line-strong)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)]"
+                          />
+                        </form>
+                      )}
+
+                      {(() => {
+                        const maxVisible = computeMaxVisible(
+                          combined.length,
+                          inlineAddDate === dateKey,
+                        );
+                        return (
+                          <div
+                            className="space-y-[3px] flex-1 min-h-0 overflow-hidden"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {combined.slice(0, maxVisible).map((ev, idx) =>
+                              ev.isGhost ? (
+                                <GhostTaskChip key={`ghost-${ev.task.id}-${idx}`} ev={ev} />
+                              ) : (
+                                <DraggableTask
+                                  key={ev.task.id}
+                                  ev={ev}
+                                  dateKey={dateKey}
+                                  tagColor={ev.task.tag_ids?.[0] ? tagMap.get(ev.task.tag_ids[0])?.color : undefined}
+                                  isOverdue={!ev.task.is_completed && dateKey < today}
+                                />
+                              ),
+                            )}
+                            {combined.length > maxVisible && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const popW = 308;
+                                  const popH = 320;
+                                  const left = Math.max(
+                                    12,
+                                    Math.min(rect.left, window.innerWidth - popW - 12),
+                                  );
+                                  const top =
+                                    rect.bottom + popH + 12 > window.innerHeight
+                                      ? Math.max(12, rect.top - popH - 6)
+                                      : rect.bottom + 6;
+                                  setPopoverAddTitle('');
+                                  setOverflowPopover({ dateKey, date: d, pos: { top, left } });
+                                }}
+                                className="block text-[11px] leading-[16px] text-[var(--accent-ink)] hover:underline pl-1.5 font-medium tabular-nums transition-colors cursor-pointer"
+                              >
+                                +{combined.length - maxVisible} 项
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </DroppableDay>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
 
-        {/* Calendar grid */}
-        <div className="border border-[#E5E7EB] dark:border-white/[0.08] rounded-xl bg-white dark:bg-[#1e1e32]">
-          {weeks.map((week, wi) => (
-            <div key={wi} className="grid grid-cols-7 border-b border-[#E5E7EB] dark:border-white/[0.06] last:border-b-0">
-              {week.map((d, di) => {
-                const dateKey = format(d, 'yyyy-MM-dd');
-                const dayEvents = eventsByDate[dateKey] || [];
-                const isCurrentMonth = d.getMonth() === currentDate.getMonth();
-                const isTodayDate = isToday(d);
-                const isWeekend = d.getDay() === 0 || d.getDay() === 6;
-                const holidayName = getHolidayName(dateKey);
+        {backlogOpen && (
+          <CalendarBacklogRail
+            tasks={activeTasks}
+            tagMap={tagMap}
+            tagFilterId={tagFilterId}
+          />
+        )}
+      </div>
 
+      {/* Month Overflow Popover（就地展开当日全部任务，不打断月度浏览） */}
+      {overflowPopover && (
+        <Portal>
+          <div
+            className="fixed inset-0 z-[190]"
+            onClick={() => setOverflowPopover(null)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-label={`${overflowPopover.dateKey} 全部任务`}
+            className={cn(
+              'fixed z-[200] w-[308px] max-w-[92vw] rounded-xl overflow-hidden',
+              menuSurface(),
+            )}
+            style={overflowPopover.pos}
+          >
+            <div className="px-3.5 py-2.5 border-b border-[var(--line-hairline)] flex items-center justify-between gap-2">
+              <div className="text-[13px] font-semibold text-[var(--ink-primary)] tabular-nums">
+                {overflowPopover.date.getMonth() + 1}月{overflowPopover.date.getDate()}日
+                <span className="ml-1.5 text-[11.5px] font-normal text-[var(--ink-tertiary)]">
+                  共 {popoverEvents.length} 项
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = overflowPopover.date;
+                    setOverflowPopover(null);
+                    goToDay(target);
+                  }}
+                  className="text-[11.5px] text-[var(--accent-ink)] hover:underline px-1.5 py-0.5 cursor-pointer"
+                >
+                  日视图
+                </button>
+                <button
+                  type="button"
+                  aria-label="关闭浮层"
+                  onClick={() => setOverflowPopover(null)}
+                  className="p-1 rounded-md text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-[240px] overflow-y-auto scroll-popover divide-y divide-[var(--line-hairline)]">
+              {popoverEvents.map((ev) => {
+                const dueTime = extractDueTime(ev.task.due_date);
+                const tag = ev.task.tag_ids?.[0] ? tagMap.get(ev.task.tag_ids[0]) : undefined;
                 return (
-                  <DroppableDay
-                    key={di}
-                    dateKey={dateKey}
-                    isCurrentMonth={isCurrentMonth}
-                    isWeekend={isWeekend}
+                  <div
+                    key={ev.task.id}
+                    className="flex items-center gap-2 px-3.5 py-2 hover:bg-[var(--surface-hover)] transition-colors"
                   >
-                    <div onClick={() => goToDay(d)} className="flex items-center justify-between mb-1 cursor-pointer">
-                      <div
-                        className={cn(
-                          'text-xs w-6 h-6 flex items-center justify-center rounded-full',
-                          isTodayDate && 'bg-[#7C72F6] text-white font-bold',
-                        )}
-                      >
-                        {d.getDate()}
-                      </div>
-                      {dayEvents.length > 0 && (
-                        <span className={cn(
-                          'text-[10px] px-1.5 py-0.5 rounded-full font-medium',
-                          isTodayDate ? 'bg-[#7C72F6]/[0.08] text-[#7C72F6]' : 'bg-[#F3F4F6] dark:bg-white/[0.06] text-[#6B7280]',
-                        )}>
-                          {dayEvents.length}
+                    <button
+                      type="button"
+                      aria-label={ev.task.is_completed ? '取消完成' : '标记完成'}
+                      onClick={() =>
+                        updateTask.mutate({
+                          id: ev.task.id,
+                          is_completed: !ev.task.is_completed,
+                        })
+                      }
+                      className={cn(
+                        'w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors cursor-pointer',
+                        ev.task.is_completed
+                          ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-primary-ink)]'
+                          : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
+                      )}
+                    >
+                      {ev.task.is_completed && <Check size={10} strokeWidth={2.4} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverflowPopover(null);
+                        setSelectedTaskId(ev.task.id);
+                      }}
+                      className={cn(
+                        'flex-1 min-w-0 text-left text-[12.5px] truncate cursor-pointer',
+                        ev.task.is_completed
+                          ? 'line-through text-[var(--ink-muted)]'
+                          : 'text-[var(--ink-primary)]',
+                      )}
+                    >
+                      {dueTime && (
+                        <span className="mr-1.5 text-[11px] tabular-nums text-[var(--ink-tertiary)]">
+                          {dueTime}
                         </span>
                       )}
-                    </div>
-                    <div className="space-y-0.5" onClick={(e) => e.stopPropagation()}>
-                      {dayEvents.slice(0, 2).map((ev) => (
-                        <DraggableTask key={ev.task.id} ev={ev} dateKey={dateKey}
-                          tagColor={ev.task.tag_ids?.[0] ? tagColorMap.get(ev.task.tag_ids[0]) : undefined} />
-                      ))}
-                      {dayEvents.length > 2 && (
-                        <span className="text-[10px] text-[#6B7280] pl-1 font-medium">
-                          +{dayEvents.length - 2} 项
-                        </span>
-                      )}
-                    </div>
-                    {holidayName && (
-                      <div className="text-[10px] text-[#9CA3AF] mt-1 truncate">{holidayName}</div>
+                      {ev.title}
+                    </button>
+                    {tag && (
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        title={tag.name}
+                        style={{ backgroundColor: tag.color }}
+                      />
                     )}
-                  </DroppableDay>
+                  </div>
                 );
               })}
+              {popoverGhosts.map((ev, idx) => (
+                <div
+                  key={`pop-ghost-${ev.task.id}-${idx}`}
+                  className="flex items-center gap-2 px-3.5 py-2 text-[12px] text-[var(--ink-tertiary)]"
+                >
+                  <Repeat size={11} className="shrink-0" />
+                  <span className="flex-1 truncate">{ev.title}</span>
+                  <span className="text-[10.5px]">预计周期</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
+
+            <form
+              className="p-2.5 border-t border-[var(--line-hairline)] flex items-center gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitInlineCreate(overflowPopover.dateKey, popoverAddTitle, () => {
+                  setPopoverAddTitle('');
+                });
+              }}
+            >
+              <input
+                value={popoverAddTitle}
+                onChange={(e) => setPopoverAddTitle(e.target.value)}
+                placeholder="在这一天快速添加..."
+                className="flex-1 text-[12px] px-2 py-1 rounded-md border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] placeholder:text-[var(--ink-muted)]"
+              />
+              <button
+                type="submit"
+                className="px-2.5 py-1 rounded-md text-[11.5px] font-medium bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] cursor-pointer"
+              >
+                添加
+              </button>
+            </form>
+          </div>
+        </Portal>
+      )}
 
       {/* Drag overlay */}
       <DragOverlay>
-        {activeTask ? (
-          <div className="px-2 py-1 rounded bg-[#7C72F6] text-white text-xs shadow-lg">
-            {activeTask.title}
+        {activeDrag ? (
+          <div className="px-2.5 py-1.5 rounded-md popover-surface border border-[var(--line-subtle)] border-l-[2.5px] border-l-[var(--accent-ink)] text-[var(--ink-primary)] text-[12px] shadow-[var(--popover-shadow)]">
+            {activeDrag.title}
           </div>
         ) : null}
       </DragOverlay>

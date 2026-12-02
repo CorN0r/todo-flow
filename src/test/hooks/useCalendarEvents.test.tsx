@@ -104,4 +104,15 @@ describe('useCalendarEvents', () => {
     const result = renderHook(new Date('2026-06-15'), 'day');
     expect(result.events).toEqual([]);
   });
+
+  it('excludes abandoned tasks and sorts timed tasks before all-day tasks', () => {
+    const abandoned = makeTask({ id: 'ab', due_date: '2026-06-15', is_abandoned: true });
+    const allDay = makeTask({ id: 'ad', due_date: '2026-06-15', priority: 4 });
+    const late = makeTask({ id: 'lt', due_date: '2026-06-15 16:00' });
+    const early = makeTask({ id: 'er', due_date: '2026-06-15 09:30' });
+    vi.mocked(useTasks).mockReturnValue({ data: [abandoned, allDay, late, early], isLoading: false } as any);
+
+    const result = renderHook(new Date('2026-06-15'), 'month');
+    expect(result.eventsByDate['2026-06-15'].map((e) => e.task.id)).toEqual(['er', 'lt', 'ad']);
+  });
 });
