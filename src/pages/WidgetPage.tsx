@@ -77,6 +77,7 @@ import {
   sortWidgetTasks,
   type WidgetTabKey,
 } from '../lib/widgetTasks';
+import { nestChildren } from '../lib/sortTasks';
 import { cn } from '../lib/cn';
 import { WidgetBubble } from '../components/widget/WidgetBubble';
 import { WidgetDrawerHandle } from '../components/widget/WidgetDrawerHandle';
@@ -1350,7 +1351,27 @@ export function WidgetPage() {
     isError: isTabError,
   } = useQuery({
     queryKey: queryKeys.tasks.list(tabFilters),
-    queryFn: () => getRepositories().tasks.list(tabFilters),
+    queryFn: async () => {
+      const repos = getRepositories();
+      if (tabFilters.is_completed === undefined) {
+        const raw = await repos.tasks.list({ ...tabFilters, include_children: true });
+        return nestChildren(raw);
+      }
+      const raw = await repos.tasks.list(tabFilters);
+      const roots = raw.filter((t) => !t.parent_task_id);
+      const withSubs = roots.filter((t) => (t.children_count ?? 0) > 0 && !t.children?.length);
+      if (withSubs.length === 0 || typeof repos.tasks.get !== 'function') {
+        return roots;
+      }
+      const details = await Promise.all(
+        withSubs.map((t) => repos.tasks.get(t.id).catch(() => null)),
+      );
+      const childMap = new Map<string, Task[]>();
+      for (const detail of details) {
+        if (detail?.task) childMap.set(detail.task.id, detail.children);
+      }
+      return roots.map((t) => (childMap.has(t.id) ? { ...t, children: childMap.get(t.id) } : t));
+    },
     staleTime: 30_000,
     refetchOnWindowFocus: true,
   });

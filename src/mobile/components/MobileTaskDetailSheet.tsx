@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, CalendarDays, Check, Flag, Plus, Repeat, Sun, Trash2 } from 'lucide-react';
+import { Bell, CalendarDays, Check, Flag, Pencil, Plus, Repeat, Sun, Trash2, X } from 'lucide-react';
 import {
   useClearTaskReminders,
   useCreateTask,
@@ -11,6 +11,8 @@ import {
 } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
 import { cn } from '../../lib/cn';
+import { stripHtml } from '../../lib/html';
+import { getSubtaskProgress } from '../../lib/subtask';
 import { parseRecurrence, serializeRecurrence } from '../../lib/recurrence';
 import { invalidateTask } from '../../lib/queryKeys';
 import type { Task } from '../../domain/models/task';
@@ -184,9 +186,15 @@ function TaskDetailForm({ task, childrenTasks, allTags, onClose }: TaskDetailFor
   const clearReminders = useClearTaskReminders();
   const [form, setForm] = useState<DetailForm>(() => formFromTask(task));
   const [subtaskTitle, setSubtaskTitle] = useState('');
+  const [subtaskDescription, setSubtaskDescription] = useState('');
+  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
+  const [editSubtaskTitle, setEditSubtaskTitle] = useState('');
+  const [editSubtaskDesc, setEditSubtaskDesc] = useState('');
+  const [editSubtaskDue, setEditSubtaskDue] = useState('');
 
   const syncStatus = (task as Task & { sync_status?: string | null }).sync_status;
   const canAddSubtask = !task.parent_task_id;
+  const subtaskProgress = useMemo(() => getSubtaskProgress(childrenTasks), [childrenTasks]);
   const isBusy = updateTask.isPending || deleteTask.isPending || createTask.isPending || clearReminders.isPending || createReminder.isPending;
 
   const updateForm = (patch: Partial<DetailForm>) => {
@@ -234,8 +242,34 @@ function TaskDetailForm({ task, childrenTasks, allTags, onClose }: TaskDetailFor
   const addSubtask = async () => {
     const title = subtaskTitle.trim();
     if (!canAddSubtask || !title) return;
-    await createTask.mutateAsync({ title, parent_task_id: task.id });
+    const desc = subtaskDescription.trim();
+    await createTask.mutateAsync({
+      title,
+      ...(desc ? { description: desc } : {}),
+      parent_task_id: task.id,
+    });
     setSubtaskTitle('');
+    setSubtaskDescription('');
+    await invalidateTask(queryClient, task.id);
+  };
+
+  const startEditSubtask = (child: Task) => {
+    setEditingSubtaskId(child.id);
+    setEditSubtaskTitle(child.title);
+    setEditSubtaskDesc(stripHtml(child.description ?? ''));
+    setEditSubtaskDue(child.due_date?.slice(0, 10) ?? '');
+  };
+
+  const saveEditSubtask = async (child: Task) => {
+    const nextTitle = editSubtaskTitle.trim();
+    if (!nextTitle) return;
+    await updateTask.mutateAsync({
+      id: child.id,
+      title: nextTitle,
+      description: editSubtaskDesc.trim(),
+      due_date: editSubtaskDue || null,
+    });
+    setEditingSubtaskId(null);
     await invalidateTask(queryClient, task.id);
   };
 
@@ -245,6 +279,7 @@ function TaskDetailForm({ task, childrenTasks, allTags, onClose }: TaskDetailFor
   };
 
   const deleteSubtask = async (child: Task) => {
+    if (editingSubtaskId === child.id) setEditingSubtaskId(null);
     await deleteTask.mutateAsync(child.id);
     await invalidateTask(queryClient, task.id);
   };
@@ -390,7 +425,9 @@ function TaskDetailForm({ task, childrenTasks, allTags, onClose }: TaskDetailFor
       <section className="space-y-3 rounded-[var(--mobile-radius-lg)] border border-[var(--mobile-color-border)] bg-[var(--mobile-color-surface)] p-3">
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-[var(--mobile-font-body)] font-semibold leading-6 text-[var(--mobile-color-text)]">{T.subtasks}</h3>
-          <span className="text-[var(--mobile-font-caption)] leading-5 text-[var(--mobile-color-text-muted)]">{childrenTasks.length}</span>
+          <span className="text-[var(--mobile-font-caption)] leading-5 tabular-nums text-[var(--mobile-color-text-muted)]">
+            {childrenTasks.length > 0 ? subtaskProgress.label : 0}
+          </span>
         </div>
 
         {childrenTasks.length === 0 && (
@@ -398,60 +435,158 @@ function TaskDetailForm({ task, childrenTasks, allTags, onClose }: TaskDetailFor
         )}
 
         <div className="space-y-2">
-          {childrenTasks.map((child) => (
-            <div key={child.id} className="flex min-h-11 items-center gap-2 rounded-[var(--mobile-radius-md)] bg-[var(--mobile-color-surface-raised)] px-2">
-              <button
-                type="button"
-                aria-label={child.is_completed ? T.reopen : T.complete}
-                onClick={() => toggleSubtask(child)}
+          {childrenTasks.map((child) => {
+            const descText = stripHtml(child.description ?? '');
+            const isEditingChild = editingSubtaskId === child.id;
+            if (isEditingChild) {
+              return (
+                <div
+                  key={child.id}
+                  className="space-y-2 rounded-[var(--mobile-radius-md)] border border-[var(--mobile-color-primary)] bg-[var(--mobile-color-surface-raised)] p-2.5"
+                >
+                  <input
+                    aria-label="子任务标题"
+                    value={editSubtaskTitle}
+                    onChange={(event) => setEditSubtaskTitle(event.target.value)}
+                    placeholder={T.subtaskPlaceholder}
+                    className={fieldClass()}
+                  />
+                  <textarea
+                    aria-label="子任务执行说明"
+                    value={editSubtaskDesc}
+                    onChange={(event) => setEditSubtaskDesc(event.target.value)}
+                    placeholder="添加执行说明（可选）"
+                    rows={2}
+                    className={cn(fieldClass(), 'min-h-20 resize-none py-2.5')}
+                  />
+                  <input
+                    aria-label="子任务截止日期"
+                    type="date"
+                    value={editSubtaskDue}
+                    onChange={(event) => setEditSubtaskDue(event.target.value)}
+                    className={cn(fieldClass(), '[color-scheme:light] dark:[color-scheme:dark]')}
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingSubtaskId(null)}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-[var(--mobile-radius-sm)] border border-[var(--mobile-color-border)] px-3 text-[var(--mobile-font-caption)] font-medium text-[var(--mobile-color-text-muted)]"
+                    >
+                      <X aria-hidden className="h-4 w-4" />
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!editSubtaskTitle.trim()}
+                      onClick={() => saveEditSubtask(child)}
+                      className="inline-flex min-h-10 items-center gap-1 rounded-[var(--mobile-radius-sm)] bg-[var(--mobile-color-primary)] px-3 text-[var(--mobile-font-caption)] font-semibold text-white disabled:opacity-45"
+                    >
+                      <Check aria-hidden className="h-4 w-4" />
+                      保存子任务
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div
+                key={child.id}
                 className={cn(
-                  'flex min-h-9 min-w-9 items-center justify-center rounded-full border',
-                  child.is_completed
-                    ? 'border-[var(--mobile-color-success)] bg-[var(--mobile-color-success)] text-white'
-                    : 'border-[var(--mobile-color-border)] text-transparent',
+                  'flex min-h-11 items-start gap-2 rounded-[var(--mobile-radius-md)] bg-[var(--mobile-color-surface-raised)] px-2 py-2',
+                  (child.is_completed || child.is_suspended || child.is_abandoned) && 'opacity-70',
                 )}
               >
-                <Check aria-hidden className="h-4 w-4" />
-              </button>
-              <span className={cn('min-w-0 flex-1 break-words text-[var(--mobile-font-body)] leading-6', child.is_completed && 'line-through text-[var(--mobile-color-text-subtle)]')}>
-                {child.title}
-              </span>
-              <button
-                type="button"
-                aria-label={T.deleteTask}
-                onClick={() => deleteSubtask(child)}
-                className="flex min-h-9 min-w-9 items-center justify-center rounded-[var(--mobile-radius-sm)] text-[var(--mobile-color-danger)]"
-              >
-                <Trash2 aria-hidden className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  aria-label={child.is_completed ? T.reopen : T.complete}
+                  onClick={() => toggleSubtask(child)}
+                  className={cn(
+                    'flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-full border',
+                    child.is_completed
+                      ? 'border-[var(--mobile-color-success)] bg-[var(--mobile-color-success)] text-white'
+                      : 'border-[var(--mobile-color-border)] text-transparent',
+                  )}
+                >
+                  <Check aria-hidden className="h-4 w-4" />
+                </button>
+                <span className="min-w-0 flex-1 flex flex-col gap-0.5 py-1">
+                  <span
+                    className={cn(
+                      'break-words text-[var(--mobile-font-body)] leading-6',
+                      (child.is_completed || child.is_abandoned) && 'line-through text-[var(--mobile-color-text-subtle)]',
+                      child.is_suspended && !child.is_abandoned && 'italic text-[var(--mobile-color-text-subtle)]',
+                    )}
+                  >
+                    {child.title}
+                  </span>
+                  {descText && (
+                    <span className="whitespace-pre-wrap break-words text-[var(--mobile-font-caption)] leading-5 text-[var(--mobile-color-text-muted)]">
+                      {descText}
+                    </span>
+                  )}
+                  {child.due_date && (
+                    <span className="inline-flex items-center gap-1 text-[11px] leading-4 tabular-nums text-[var(--mobile-color-text-subtle)]">
+                      <CalendarDays aria-hidden className="h-3 w-3" />
+                      {child.due_date}
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`编辑子任务 ${child.title}`}
+                  onClick={() => startEditSubtask(child)}
+                  className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-[var(--mobile-radius-sm)] text-[var(--mobile-color-text-muted)]"
+                >
+                  <Pencil aria-hidden className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={T.deleteTask}
+                  onClick={() => deleteSubtask(child)}
+                  className="flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-[var(--mobile-radius-sm)] text-[var(--mobile-color-danger)]"
+                >
+                  <Trash2 aria-hidden className="h-4 w-4" />
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         {canAddSubtask ? (
-          <div className="flex gap-2">
-            <input
-              aria-label={T.addSubtask}
-              value={subtaskTitle}
-              onChange={(event) => setSubtaskTitle(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  addSubtask();
-                }
-              }}
-              placeholder={T.subtaskPlaceholder}
-              className={fieldClass()}
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <input
+                aria-label={T.addSubtask}
+                value={subtaskTitle}
+                onChange={(event) => setSubtaskTitle(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    addSubtask();
+                  }
+                }}
+                placeholder={T.subtaskPlaceholder}
+                className={fieldClass()}
+              />
+              <button
+                type="button"
+                aria-label={T.addSubtask}
+                onClick={addSubtask}
+                disabled={!subtaskTitle.trim()}
+                className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-[var(--mobile-radius-md)] bg-[var(--mobile-color-primary)] text-white disabled:opacity-45"
+              >
+                <Plus aria-hidden className="h-5 w-5" />
+              </button>
+            </div>
+            <textarea
+              aria-label="新增子任务执行说明"
+              value={subtaskDescription}
+              onChange={(event) => setSubtaskDescription(event.target.value)}
+              placeholder="执行说明（可选）"
+              rows={2}
+              className={cn(fieldClass(), 'min-h-16 resize-none py-2.5')}
             />
-            <button
-              type="button"
-              aria-label={T.addSubtask}
-              onClick={addSubtask}
-              disabled={!subtaskTitle.trim()}
-              className="flex min-h-12 min-w-12 items-center justify-center rounded-[var(--mobile-radius-md)] bg-[var(--mobile-color-primary)] text-white disabled:opacity-45"
-            >
-              <Plus aria-hidden className="h-5 w-5" />
-            </button>
           </div>
         ) : (
           <p className="text-[var(--mobile-font-caption)] leading-5 text-[var(--mobile-color-text-muted)]">{T.twoLevelLimit}</p>

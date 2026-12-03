@@ -2,6 +2,7 @@
 import {
   Check,
   Clock,
+  CornerDownRight,
   GripVertical,
   Play,
   Plus,
@@ -219,6 +220,12 @@ function SortableDayTask({
           className="flex-1 min-w-0 text-left cursor-pointer"
         >
           <div className="flex items-center gap-2">
+            {task.parent_task_id && (
+              <span className="inline-flex items-center gap-0.5 text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-secondary)] shrink-0">
+                <CornerDownRight size={10} />
+                子任务
+              </span>
+            )}
             {task.priority > 0 && (
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -329,6 +336,7 @@ export function DayView({ activeTasks = [] }: DayViewProps) {
     weekStartsOn,
     hideCompleted,
     showGhosts,
+    showSubtasks,
     tagFilterId,
     setCurrentDate,
   } = useCalendarStore();
@@ -337,6 +345,7 @@ export function DayView({ activeTasks = [] }: DayViewProps) {
     weekStartsOn,
     hideCompleted,
     showGhosts,
+    showSubtasks,
     tagFilterId,
     recurringTasks: activeTasks,
   });

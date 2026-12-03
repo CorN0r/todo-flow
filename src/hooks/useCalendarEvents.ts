@@ -15,6 +15,7 @@ export interface CalendarEventOptions {
   weekStartsOn?: WeekStartsOn;
   hideCompleted?: boolean;
   showGhosts?: boolean;
+  showSubtasks?: boolean;
   tagFilterId?: string | null;
   recurringTasks?: Task[];
 }
@@ -28,6 +29,7 @@ export function useCalendarEvents(
     weekStartsOn = 1,
     hideCompleted = false,
     showGhosts = false,
+    showSubtasks = false,
     tagFilterId = null,
     recurringTasks,
   } = options;
@@ -51,15 +53,32 @@ export function useCalendarEvents(
   const { data: tasks } = useTasks({
     due_date_from: from,
     due_date_to: to,
-    include_children: false,
+    include_children: showSubtasks,
   });
 
   const events = useMemo(() => {
+    const parentMap = new Map<string, Task>();
+    for (const t of recurringTasks ?? []) {
+      if (!t.parent_task_id) parentMap.set(t.id, t);
+    }
+    for (const t of tasks || []) {
+      if (!t.parent_task_id) parentMap.set(t.id, t);
+    }
+
     return (tasks || [])
       .filter((t) => {
-        if (!t.due_date || t.parent_task_id || t.is_abandoned) return false;
+        if (!t.due_date || t.is_abandoned) return false;
+        if (t.parent_task_id && !showSubtasks) return false;
+        const d = t.due_date.slice(0, 10);
+        if (d < from || d > to) return false;
         if (hideCompleted && t.is_completed) return false;
-        if (tagFilterId && !t.tag_ids.includes(tagFilterId)) return false;
+        if (tagFilterId) {
+          const ownMatch = t.tag_ids.includes(tagFilterId);
+          const parentMatch = t.parent_task_id
+            ? parentMap.get(t.parent_task_id)?.tag_ids.includes(tagFilterId)
+            : false;
+          if (!ownMatch && !parentMatch) return false;
+        }
         return true;
       })
       .map((t) => ({
@@ -67,7 +86,7 @@ export function useCalendarEvents(
         date: t.due_date!.slice(0, 10),
         task: t,
       }));
-  }, [tasks, hideCompleted, tagFilterId]);
+  }, [tasks, recurringTasks, showSubtasks, from, to, hideCompleted, tagFilterId]);
 
   const eventsByDate = useMemo(() => {
     const map: Record<string, CalendarEvent[]> = {};

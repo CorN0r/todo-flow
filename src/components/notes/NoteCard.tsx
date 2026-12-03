@@ -8,6 +8,7 @@ import { useTags } from '../../hooks/useTags';
 import { useUpdateTask } from '../../hooks/useTasks';
 import { PRIORITY_HEX } from '../../lib/priority';
 import { formatCountdown } from '../../lib/noteCountdown';
+import { getSubtaskProgress } from '../../lib/subtask';
 import { cn } from '../../lib/cn';
 
 interface NoteCardProps {
@@ -194,9 +195,11 @@ export function NoteCard({ task, children, style, alwaysOnTop, collapsed, onTogg
   const taskTags = (task.tag_ids || []).map((id) => tagMap.get(id)).filter((t): t is TagWithCount => !!t);
 
   const priorityColor = PRIORITY_HEX[task.priority] ?? PRIORITY_HEX[0];
-  const total = children.length;
-  const done = children.filter((c) => c.is_completed).length;
-  const shownChildren = children.slice(0, 3);
+  const activeChildren = children.filter((c) => !c.is_abandoned);
+  const subtaskProgress = getSubtaskProgress(children);
+  const total = subtaskProgress.total;
+  const done = subtaskProgress.done;
+  const shownChildren = activeChildren.slice(0, 3);
   const hiddenCount = total - shownChildren.length;
 
   // 全完成庆祝:仅在"未全完成 → 全完成"沿触发(初始化即全完成不触发)

@@ -22,7 +22,7 @@ import { TaskCard } from './TaskCard';
 import { useReorderTasks } from '../../hooks/useTasks';
 import { mergeVisibleTaskOrder } from '../../lib/taskOrder';
 
-function SortableTaskRow({ task }: { task: Task }) {
+function SortableTaskRow({ task, parentTitle }: { task: Task; parentTitle?: string }) {
   const [isEditing, setIsEditing] = useState(false);
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -45,14 +45,26 @@ function SortableTaskRow({ task }: { task: Task }) {
       {...(isEditing ? {} : attributes)}
       {...(isEditing ? {} : listeners)}
       style={style}
-      className={cn('cursor-grab active:cursor-grabbing [&_button]:cursor-pointer', isDragging && 'opacity-50 z-50')}
+      className={cn(
+        isEditing ? 'cursor-default' : 'cursor-grab active:cursor-grabbing [&_button]:cursor-pointer',
+        isDragging && 'opacity-50 z-50',
+      )}
     >
-      <TaskCard task={task} onEditingChange={handleEditingChange} />
+      <TaskCard task={task} onEditingChange={handleEditingChange} parentTitle={parentTitle} />
     </div>
   );
 }
 
-export function TaskList({ tasks, reorderScope = tasks }: { tasks: Task[]; reorderScope?: Task[]; treeMode?: boolean }) {
+export function TaskList({
+  tasks,
+  reorderScope = tasks,
+  parentTitleMap,
+}: {
+  tasks: Task[];
+  reorderScope?: Task[];
+  treeMode?: boolean;
+  parentTitleMap?: ReadonlyMap<string, string>;
+}) {
   const reorderTasks = useReorderTasks();
   const topLevelTasks = tasks;
 
@@ -84,7 +96,11 @@ export function TaskList({ tasks, reorderScope = tasks }: { tasks: Task[]; reord
       <SortableContext items={topLevelTasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <div className="flex flex-col gap-1.5">
           {topLevelTasks.map((task) => (
-            <SortableTaskRow key={task.id} task={task} />
+            <SortableTaskRow
+              key={task.id}
+              task={task}
+              parentTitle={task.parent_task_id ? parentTitleMap?.get(task.parent_task_id) : undefined}
+            />
           ))}
         </div>
       </SortableContext>

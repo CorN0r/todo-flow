@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Check,
   Calendar,
+  CornerDownRight,
 } from 'lucide-react';
 import { useCalendarStore, type ViewMode } from '../stores/calendarStore';
 import { useUIStore } from '../stores/uiStore';
@@ -57,6 +58,7 @@ export function CalendarPage() {
     weekStartsOn,
     hideCompleted,
     showGhosts,
+    showSubtasks,
     backlogOpen,
     tagFilterId,
     goNext,
@@ -66,6 +68,7 @@ export function CalendarPage() {
     toggleWeekStartsOn,
     toggleHideCompleted,
     toggleShowGhosts,
+    toggleShowSubtasks,
     toggleBacklogOpen,
     setTagFilterId,
   } = useCalendarStore();
@@ -327,6 +330,17 @@ export function CalendarPage() {
               <Repeat size={13} className="text-[var(--ink-tertiary)] shrink-0" />
               <span className="flex-1">周期任务未来虚影</span>
               {showGhosts && <Check size={13} className="text-[var(--accent-ink)]" />}
+            </button>
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={showSubtasks}
+              onClick={toggleShowSubtasks}
+              className="w-full text-left flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12.5px] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+            >
+              <CornerDownRight size={13} className="text-[var(--ink-tertiary)] shrink-0" />
+              <span className="flex-1">显示带日期的子任务</span>
+              {showSubtasks && <Check size={13} className="text-[var(--accent-ink)]" />}
             </button>
             <button
               type="button"

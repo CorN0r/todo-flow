@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect, useRef, useMemo, Suspense, lazy, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
-import { X, Flag, Trash2, Sun, SunDim, Pin, Repeat, Tag, Check } from 'lucide-react';
+import { X, Flag, Trash2, Sun, SunDim, Pin, Repeat, Tag, Check, Plus, PauseCircle, XCircle, ListChecks } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { todayISO, formatLocalTime } from '../../lib/date';
+import { stripHtml } from '../../lib/html';
+import { buildSubtaskRestoreInput, getSubtaskProgress, getSubtaskStatusRestorePatch } from '../../lib/subtask';
 import { priorityColors, priorityLabels } from '../../lib/priority';
 import { useUpdateTask, useDeleteTask, useCreateTask, useToggleMyDay } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
@@ -59,8 +61,25 @@ export function ExpandedNote({ task, colors, rotation, onClose, isDark }: Expand
   const [localRecurrence, setLocalRecurrence] = useState(task.recurrence || '');
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [addingSubtask, setAddingSubtask] = useState(false);
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+  const [newSubtaskDesc, setNewSubtaskDesc] = useState('');
   const tagBtnRef = useRef<HTMLButtonElement>(null);
+  const subtaskInputRef = useRef<HTMLInputElement>(null);
   const lastSyncedRef = useRef({ tag_ids: task.tag_ids || [], due_date: task.due_date || '', recurrence: task.recurrence || '' });
+  const children = useMemo(() => task.children || [], [task.children]);
+  const subtaskProgress = useMemo(() => getSubtaskProgress(children), [children]);
+
+  const openAddingSubtask = () => {
+    setAddingSubtask(true);
+    setTimeout(() => subtaskInputRef.current?.focus(), 0);
+  };
+
+  const closeAddingSubtask = () => {
+    setAddingSubtask(false);
+    setNewSubtaskTitle('');
+    setNewSubtaskDesc('');
+  };
 
   useEffect(() => {
     const prev = lastSyncedRef.current;
@@ -134,10 +153,46 @@ export function ExpandedNote({ task, colors, rotation, onClose, isDark }: Expand
     deleteTask.mutate(task.id, {
       onSuccess: () => {
         toast.success(() => (
-          <span>任务已删除 &middot; <button onClick={async () => { const parent = await createTask.mutateAsync({ title: deleted.title, description: deleted.description, priority: deleted.priority, due_date: deleted.due_date || undefined, tag_ids: deleted.tag_ids, parent_task_id: deleted.parent_task_id || undefined }); for (const child of deletedChildren) { await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id }); } toast.dismiss(); }} className="font-semibold underline underline-offset-2 px-1 text-xs">撤销</button></span>
+          <span>
+            任务已删除 &middot;{' '}
+            <button
+              onClick={async () => {
+                const parent = await createTask.mutateAsync({
+                  title: deleted.title,
+                  description: deleted.description,
+                  priority: deleted.priority,
+                  due_date: deleted.due_date || undefined,
+                  tag_ids: deleted.tag_ids,
+                  parent_task_id: deleted.parent_task_id || undefined,
+                });
+                for (const child of deletedChildren) {
+                  const rebuilt = await createTask.mutateAsync(buildSubtaskRestoreInput(child, parent.id));
+                  const patch = rebuilt?.id ? getSubtaskStatusRestorePatch(child, rebuilt.id) : null;
+                  if (patch) updateTask.mutate(patch);
+                }
+                toast.dismiss();
+              }}
+              className="font-semibold underline underline-offset-2 px-1 text-xs"
+            >
+              撤销
+            </button>
+          </span>
         ), { duration: 8000 });
       },
     });
+  };
+
+  const handleAddSubtask = async () => {
+    const t = newSubtaskTitle.trim();
+    if (!t || task.parent_task_id) return;
+    const d = newSubtaskDesc.trim();
+    await createTask.mutateAsync({
+      title: t,
+      ...(d ? { description: d } : {}),
+      parent_task_id: task.id,
+    });
+    setNewSubtaskTitle('');
+    setNewSubtaskDesc('');
   };
 
   return (
@@ -303,11 +358,25 @@ export function ExpandedNote({ task, colors, rotation, onClose, isDark }: Expand
           )}>
             <Repeat size={11.5} />{formatRecurrence(localRecurrence)}
           </button>
+
+          {!task.parent_task_id && children.length === 0 && !addingSubtask && (
+            <button
+              type="button"
+              onClick={openAddingSubtask}
+              className={cn(
+                'inline-flex items-center gap-1 text-[12px] px-2 py-1 rounded-md transition-colors cursor-pointer',
+                quietActionTint,
+              )}
+            >
+              <ListChecks size={11.5} />
+              子任务
+            </button>
+          )}
         </div>
 
-        {/* Scrollable Description — inset floating scrollbar strictly between dividers */}
+        {/* Scrollable Description & Subtasks — inset floating scrollbar strictly between dividers */}
         <div
-          className="flex-1 min-h-0 overflow-y-auto note-scroll px-6 py-3.5"
+          className="flex-1 min-h-0 overflow-y-auto note-scroll px-6 py-3.5 space-y-4"
           style={scrollVars}
         >
           <Suspense fallback={<div className="h-28 flex items-center justify-center text-[12px] text-[var(--ink-tertiary)]">加载编辑器…</div>}>
@@ -319,6 +388,214 @@ export function ExpandedNote({ task, colors, rotation, onClose, isDark }: Expand
               variant="sticky"
             />
           </Suspense>
+
+          {!task.parent_task_id && (children.length > 0 || addingSubtask) && (
+            <div className="pt-3 border-t space-y-2" style={{ borderColor: noteDivider }}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className={cn('text-[11.5px] font-semibold tracking-wide', isDark ? 'text-[var(--ink-primary)]/75' : 'text-[var(--ink-secondary)]')}>
+                    子任务
+                  </span>
+                  {children.length > 0 && (
+                    <span
+                      className={cn(
+                        'text-[11px] px-1.5 py-0.5 rounded-full tabular-nums font-medium',
+                        subtaskProgress.allDone
+                          ? 'bg-[var(--signal-success-soft)] text-[var(--signal-success)]'
+                          : chipTint,
+                      )}
+                    >
+                      {subtaskProgress.label}
+                    </span>
+                  )}
+                </div>
+                {!addingSubtask && (
+                  <button
+                    type="button"
+                    onClick={openAddingSubtask}
+                    className={cn(
+                      'inline-flex items-center gap-1 text-[11.5px] px-1.5 py-0.5 rounded-md transition-colors cursor-pointer',
+                      quietActionTint,
+                    )}
+                  >
+                    <Plus size={11.5} />
+                    添加
+                  </button>
+                )}
+              </div>
+
+              {children.length > 0 && (
+                <div className="divide-y" style={{ borderColor: noteDivider }}>
+                  {children.map((child) => {
+                    const descText = stripHtml(child.description);
+                    return (
+                      <div
+                        key={child.id}
+                        className={cn(
+                          'group flex items-start gap-2 py-1.5',
+                          (child.is_completed || child.is_suspended || child.is_abandoned) && 'opacity-65',
+                        )}
+                      >
+                        {child.is_suspended ? (
+                          <button
+                            type="button"
+                            onClick={() => updateTask.mutate({ id: child.id, is_suspended: false })}
+                            title="已挂起，点击恢复"
+                            className="mt-[2px] shrink-0 text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                          >
+                            <PauseCircle size={14} />
+                          </button>
+                        ) : child.is_abandoned ? (
+                          <button
+                            type="button"
+                            onClick={() => updateTask.mutate({ id: child.id, is_abandoned: false })}
+                            title="已放弃，点击重新激活"
+                            className="mt-[2px] shrink-0 text-[var(--signal-danger)] cursor-pointer"
+                          >
+                            <XCircle size={14} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={child.is_completed ? `标记子任务未完成 "${child.title}"` : `标记子任务完成 "${child.title}"`}
+                            onClick={() => updateTask.mutate({ id: child.id, is_completed: !child.is_completed })}
+                            className={cn(
+                              'w-[15px] h-[15px] mt-[2px] rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors cursor-pointer',
+                              child.is_completed
+                                ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-primary-ink)]'
+                                : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
+                            )}
+                          >
+                            {child.is_completed && <Check size={9} strokeWidth={2.5} />}
+                          </button>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={cn(
+                                'text-[12.5px] leading-snug truncate',
+                                (child.is_completed || child.is_abandoned) && 'line-through text-[var(--ink-tertiary)]',
+                                child.is_suspended && !child.is_abandoned && 'italic text-[var(--ink-tertiary)]',
+                                !child.is_completed && !child.is_suspended && !child.is_abandoned && 'text-[var(--ink-primary)]',
+                              )}
+                            >
+                              {child.title}
+                            </span>
+                          </div>
+                          {descText && (
+                            <p className={cn('text-[11px] leading-snug mt-0.5 line-clamp-2', isDark ? 'text-[var(--ink-primary)]/70' : 'text-[var(--ink-secondary)]')}>
+                              {descText}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`删除子任务 "${child.title}"`}
+                          onClick={() => {
+                            const deleted = child;
+                            deleteTask.mutate(child.id);
+                            toast.success(
+                              () => (
+                                <span>
+                                  子任务已删除 &middot;{' '}
+                                  <button
+                                    onClick={async () => {
+                                      const rebuilt = await createTask.mutateAsync(buildSubtaskRestoreInput(deleted));
+                                      const patch = rebuilt?.id ? getSubtaskStatusRestorePatch(deleted, rebuilt.id) : null;
+                                      if (patch) updateTask.mutate(patch);
+                                      toast.dismiss();
+                                    }}
+                                    className="font-semibold underline underline-offset-2 px-1 text-xs"
+                                  >
+                                    撤销
+                                  </button>
+                                </span>
+                              ),
+                              { duration: 8000 },
+                            );
+                          }}
+                          className="shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--ink-tertiary)] hover:text-[var(--signal-danger)] transition-opacity cursor-pointer"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {addingSubtask && (
+                <div
+                  className={cn(
+                    'rounded-lg px-2.5 py-2 space-y-1.5 border',
+                    isDark ? 'bg-white/[0.05] border-white/[0.12]' : 'bg-black/[0.025] border-black/[0.08]',
+                  )}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="w-[14px] h-[14px] rounded-full border-[1.5px] border-[var(--line-strong)] shrink-0" />
+                    <input
+                      ref={subtaskInputRef}
+                      autoFocus
+                      value={newSubtaskTitle}
+                      onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                        if (e.key === 'Enter' && newSubtaskTitle.trim()) {
+                          e.preventDefault();
+                          void handleAddSubtask().then(() => {
+                            setTimeout(() => subtaskInputRef.current?.focus(), 0);
+                          });
+                        }
+                        if (e.key === 'Escape') closeAddingSubtask();
+                      }}
+                      placeholder="子任务标题（Enter 连续添加，Esc 收起）..."
+                      className="flex-1 text-[12.5px] bg-transparent outline-none text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleAddSubtask().then(() => setTimeout(() => subtaskInputRef.current?.focus(), 0))}
+                      disabled={!newSubtaskTitle.trim()}
+                      aria-label="添加子任务"
+                      className={cn(
+                        'shrink-0 px-2 py-0.5 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed',
+                        chipTint,
+                        'text-[var(--ink-primary)]',
+                      )}
+                    >
+                      添加
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeAddingSubtask}
+                      aria-label="收起子任务输入框"
+                      className={cn('shrink-0 p-1 rounded-md transition-colors cursor-pointer', quietActionTint)}
+                    >
+                      <X size={12.5} />
+                    </button>
+                  </div>
+                  <div className="pl-[20px]">
+                    <textarea
+                      value={newSubtaskDesc}
+                      onChange={(e) => setNewSubtaskDesc(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && newSubtaskTitle.trim()) {
+                          e.preventDefault();
+                          void handleAddSubtask().then(() => {
+                            setTimeout(() => subtaskInputRef.current?.focus(), 0);
+                          });
+                        }
+                        if (e.key === 'Escape') closeAddingSubtask();
+                      }}
+                      rows={1}
+                      placeholder="添加执行说明（可选，Ctrl+Enter 提交）..."
+                      className="w-full text-[11.5px] bg-transparent outline-none text-[var(--ink-secondary)] placeholder:text-[var(--ink-tertiary)] resize-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Fixed Footer */}

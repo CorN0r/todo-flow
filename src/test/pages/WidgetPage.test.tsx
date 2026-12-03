@@ -7,6 +7,7 @@ import { buildTag, buildTask, renderWithProviders } from '../test-utils';
 const {
   mockSettings,
   mockTasksList,
+  mockTasksGet,
   mockCreateTask,
   mockCreateReminder,
   mockUpdateTask,
@@ -46,6 +47,7 @@ const {
   return {
     mockSettings: new Map<string, string>(),
     mockTasksList: vi.fn(),
+    mockTasksGet: vi.fn(),
     mockCreateTask: vi.fn(),
     mockCreateReminder: vi.fn().mockResolvedValue({ id: 'rem-1' }),
     mockUpdateTask: vi.fn(),
@@ -99,6 +101,7 @@ vi.mock('../../domain/repositories/current', () => ({
   getRepositories: () => ({
     tasks: {
       list: mockTasksList,
+      get: mockTasksGet,
       create: mockCreateTask,
       update: mockUpdateTask,
     },
@@ -158,6 +161,7 @@ describe('WidgetPage 黄金三态与精工展开面板', () => {
       buildTask({ id: 't2', title: '修复坐标偏移', priority: 2, due_date: '2020-01-01', my_day_date: '2026-12-02' }),
       buildTask({ id: 't3', title: '挂起的任务', is_suspended: true, due_date: '2020-01-01', my_day_date: '2026-12-02' }),
     ]);
+    mockTasksGet.mockResolvedValue(null);
     mockTagsList.mockResolvedValue([buildTag({ id: 'tag-work', name: '工作' })]);
     mockCreateTask.mockResolvedValue(buildTask({ id: 'new-1', title: '新任务' }));
     mockUpdateTask.mockResolvedValue(buildTask({ id: 't1', is_completed: true }));
@@ -486,4 +490,61 @@ describe('WidgetPage 黄金三态与精工展开面板', () => {
     expect(foldedEar).toBeInTheDocument();
   });
 
+  it('悬浮窗补全子任务进度（展示 done/total 且徽章仅计顶层任务，逾期 Tab 通过详情补全）', async () => {
+    const overdueRoot = buildTask({
+      id: 'od-parent',
+      title: '逾期待跟进主任务',
+      due_date: '2020-01-01',
+      children_count: 2,
+    });
+    const myDayRoot = buildTask({
+      id: 'md-parent',
+      title: '带子任务的今日任务',
+      children_count: 2,
+      my_day_date: '2026-12-03',
+    });
+
+    mockTasksList.mockImplementation(async (filters?: { is_completed?: boolean }) => {
+      if (filters?.is_completed === false) {
+        return [overdueRoot];
+      }
+      return [
+        myDayRoot,
+        buildTask({ id: 'md-c1', title: '完成子步骤', parent_task_id: 'md-parent', is_completed: true }),
+        buildTask({ id: 'md-c2', title: '待办子步骤', parent_task_id: 'md-parent', is_completed: false }),
+      ];
+    });
+    mockTasksGet.mockResolvedValue({
+      task: overdueRoot,
+      children: [
+        buildTask({ id: 'od-c1', title: '逾期已完成步骤', parent_task_id: 'od-parent', is_completed: true }),
+        buildTask({ id: 'od-c2', title: '逾期未完成步骤', parent_task_id: 'od-parent', is_completed: false }),
+      ],
+    });
+
+    renderWithProviders(<WidgetPage />);
+    const bubble = await screen.findByTestId('widget-watchface-bubble');
+    await waitFor(() => {
+      // 仅统计顶层任务，不被 2 条子任务拉高到 3
+      expect(bubble).toHaveTextContent('1');
+    });
+
+    // 展开小窗，我的一天展示真实 1/2 进度而非降级文案 2子
+    fireEvent.mouseDown(bubble, { button: 0, clientX: 20, clientY: 20 });
+    fireEvent.mouseUp(window, { clientX: 20, clientY: 20 });
+    await screen.findByTestId('widget-expanded-sheet');
+
+    expect(await screen.findByText('带子任务的今日任务')).toBeInTheDocument();
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(screen.queryByText('2子')).not.toBeInTheDocument();
+
+    // 切到「逾期」Tab（含 is_completed: false），通过 tasks.get 补全子任务并展示 1/2
+    fireEvent.click(screen.getByRole('button', { name: /逾期/ }));
+    expect(await screen.findByText('逾期待跟进主任务')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockTasksGet).toHaveBeenCalledWith('od-parent');
+      expect(screen.getByText('1/2')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('2子')).not.toBeInTheDocument();
+  });
 });

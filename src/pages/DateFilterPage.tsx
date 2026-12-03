@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useState } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
-import { useTasks, useToggleMyDay } from '../hooks/useTasks';
+import { useTasks, useToggleMyDay, useUpdateTask } from '../hooks/useTasks';
 import { useUIStore } from '../stores/uiStore';
 import { TaskViewBody } from '../components/tasks/TaskViewBody';
 import { PlannedWorkspace } from '../components/tasks/PlannedWorkspace';
@@ -12,9 +12,9 @@ import { PageTitle } from '../components/shared/PageTitle';
 import { FilteredTaskEmptyState } from '../components/shared/FilteredTaskEmptyState';
 import { PageCanvasBody, PageChrome, PageScrollViewport, PageStateWrapper } from '../components/layout/PageShell';
 import { useScrollShadow } from '../hooks/useScrollState';
-import { todayISO, addDays, format, diffCalendarDays } from '../lib/date';
+import { todayISO, addDays, format, formatDate, isOverdue, diffCalendarDays } from '../lib/date';
 import { PLANNED_RANGES, isPlannedRange, type PlannedRange } from '../lib/dateRanges';
-import { Inbox, AlertTriangle, Sun } from 'lucide-react';
+import { Inbox, AlertTriangle, Sun, CornerDownRight, ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../lib/cn';
 import { sortTasks, nestChildren } from '../lib/sortTasks';
@@ -71,7 +71,12 @@ export function DateFilterPage() {
   const setLastPlannedRange = useUIStore((s) => s.setLastPlannedRange);
   const showNewTask = useUIStore((s) => s.showQuickAdd);
   const setShowNewTask = useUIStore((s) => s.setShowQuickAdd);
+  const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
   const toggleMyDay = useToggleMyDay();
+  const updateTask = useUpdateTask();
+  const [subtaskBarState, setSubtaskBarState] = useState<{ range: string; open: boolean }>({ range: '', open: false });
+  const dueSubtasksOpen = subtaskBarState.range === filter ? subtaskBarState.open : false;
+  const setDueSubtasksOpen = (open: boolean) => setSubtaskBarState({ range: filter, open });
 
   // 切换计划范围时自动派生清零单日聚焦（避免 effect 内 setState）
   const [focusState, setFocusState] = useState<{ range: string; day: string | null }>({
@@ -125,11 +130,40 @@ export function DateFilterPage() {
     return allTopLevel.filter((t) => matchesPlannedRange(t, filter, today));
   }, [planned, filter, allTopLevel, today]);
 
-  // 允许点击顶部「逾期」收容区里的任务打开详情侧栏，不被状态筛选钩子误清空
+  // 本时段到期（或「今天」页同时含已逾期）且所属主任务不在本时段的活跃子任务
+  const parentById = useMemo(
+    () => new Map(allTopLevel.map((t) => [t.id, t])),
+    [allTopLevel],
+  );
+  const plannedDueSubtasks = useMemo(() => {
+    if (!planned || !tasks?.length) return [];
+    const visibleParentIds = new Set(topLevel.map((t) => t.id));
+    return tasks
+      .filter((t) => {
+        if (!t.parent_task_id || t.is_completed || t.is_abandoned || t.is_suspended || t.is_archived || !t.due_date) {
+          return false;
+        }
+        if (visibleParentIds.has(t.parent_task_id)) return false;
+        const parent = parentById.get(t.parent_task_id);
+        if (parent && (parent.is_abandoned || parent.is_archived)) return false;
+        if (focusedDay) return t.due_date.slice(0, 10) === focusedDay;
+        if (filter === 'today') return t.due_date.slice(0, 10) <= today;
+        return matchesPlannedRange(t, filter, today);
+      })
+      .sort((a, b) => (a.due_date ?? '').localeCompare(b.due_date ?? ''));
+  }, [planned, tasks, topLevel, parentById, focusedDay, filter, today]);
+
+  // 允许点击顶部「逾期」收容区及「到期子任务」条里的任务打开详情侧栏，不被状态筛选钩子误清空
   const extraDetailIds = useMemo(() => {
-    if (!planned || overdueTasks.length === 0) return undefined;
-    return new Set(overdueTasks.map((t) => t.id));
-  }, [planned, overdueTasks]);
+    if (!planned || (overdueTasks.length === 0 && plannedDueSubtasks.length === 0)) return undefined;
+    const ids = new Set<string>();
+    for (const t of overdueTasks) ids.add(t.id);
+    for (const s of plannedDueSubtasks) {
+      ids.add(s.id);
+      if (s.parent_task_id) ids.add(s.parent_task_id);
+    }
+    return ids;
+  }, [planned, overdueTasks, plannedDueSubtasks]);
 
   const { filteredTasks, statusCounts, statusFilter, setStatusFilter } =
     useDesktopTaskStatusFilter(topLevel, today, extraDetailIds);
@@ -264,6 +298,83 @@ export function DateFilterPage() {
           >
             一键同步到我的一天
           </button>
+        </div>
+      )}
+
+      {/* 轻量折叠条：所属主任务不在本时段但子任务在本时段到期 / 逾期 */}
+      {planned && plannedDueSubtasks.length > 0 && (
+        <div className="mt-2.5 rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/45 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setDueSubtasksOpen(!dueSubtasksOpen)}
+            aria-expanded={dueSubtasksOpen}
+            className="w-full px-3.5 py-2 flex items-center justify-between gap-3 text-[12px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]/60 transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 min-w-0">
+              <CornerDownRight size={13} className="text-[var(--accent-ink)] shrink-0" />
+              <span className="truncate tabular-nums">
+                {focusedDay ? '该日另有 ' : filter === 'today' ? '另有 ' : '本时段另有 '}
+                <strong className="text-[var(--ink-primary)]">{plannedDueSubtasks.length}</strong>
+                {focusedDay ? ' 项到期子任务' : filter === 'today' ? ' 项今日到期或已逾期子任务' : ' 项到期子任务'}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-0.5 text-[11.5px] text-[var(--ink-tertiary)] shrink-0">
+              {dueSubtasksOpen ? '收起' : '展开'}
+              {dueSubtasksOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            </span>
+          </button>
+          {dueSubtasksOpen && (
+            <div className="px-2.5 pb-2 border-t border-[var(--line-hairline)] divide-y divide-[var(--line-subtask)]">
+              {plannedDueSubtasks.map((sub) => {
+                const subOverdue = isOverdue(sub.due_date);
+                const parentTitle = sub.parent_task_id ? parentById.get(sub.parent_task_id)?.title : undefined;
+                return (
+                  <div key={sub.id} className="flex items-center gap-2 px-1.5 py-1.5 text-[12.5px]">
+                    <button
+                      type="button"
+                      aria-label={`标记子任务完成 "${sub.title}"`}
+                      onClick={() => updateTask.mutate({ id: sub.id, is_completed: true })}
+                      className={cn(
+                        'w-[15px] h-[15px] rounded-full border-[1.5px] shrink-0 transition-colors cursor-pointer',
+                        subOverdue
+                          ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+                          : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTaskId(sub.id)}
+                      className="flex-1 min-w-0 text-left truncate text-[var(--ink-primary)] hover:underline underline-offset-2 cursor-pointer"
+                    >
+                      {sub.title}
+                    </button>
+                    {parentTitle && sub.parent_task_id && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTaskId(sub.parent_task_id!)}
+                        title={`打开所属主任务：${parentTitle}`}
+                        className="shrink-0 max-w-[140px] truncate px-1.5 py-px rounded text-[11px] bg-[var(--chip-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                      >
+                        {parentTitle}
+                      </button>
+                    )}
+                    {sub.due_date && (
+                      <span
+                        className={cn(
+                          'shrink-0 text-[11px] tabular-nums',
+                          subOverdue
+                            ? 'px-1.5 py-0.5 rounded bg-[var(--signal-danger-soft)] text-[var(--signal-danger)] font-medium'
+                            : 'text-[var(--ink-tertiary)]',
+                        )}
+                      >
+                        {formatDate(sub.due_date)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

@@ -76,6 +76,30 @@ fn advance_reminder_time(old_due: &str, old_reminder: &str, new_due: &str) -> Op
     Some((old_rem_dt + delta).format("%Y-%m-%d %H:%M").to_string())
 }
 
+fn shift_due_date_by_delta(
+    old_parent_due: &str,
+    new_parent_due: &str,
+    child_due: &str,
+) -> Option<String> {
+    let old_parent =
+        NaiveDate::parse_from_str(parse_due_date_only(old_parent_due), "%Y-%m-%d").ok()?;
+    let new_parent =
+        NaiveDate::parse_from_str(parse_due_date_only(new_parent_due), "%Y-%m-%d").ok()?;
+    let child_date = NaiveDate::parse_from_str(parse_due_date_only(child_due), "%Y-%m-%d").ok()?;
+    let delta = new_parent.signed_duration_since(old_parent);
+    let next_child_date = (child_date + delta).format("%Y-%m-%d").to_string();
+    let time_part = if child_due.len() > 10 {
+        child_due[10..].trim()
+    } else {
+        ""
+    };
+    if !time_part.is_empty() {
+        Some(format!("{} {}", next_child_date, time_part))
+    } else {
+        Some(next_child_date)
+    }
+}
+
 fn row_to_task(row: &rusqlite::Row) -> rusqlite::Result<Task> {
     Ok(Task {
         id: row.get("id")?,
@@ -447,6 +471,65 @@ pub fn update(conn: &Connection, id: &str, req: UpdateTaskRequest) -> Result<Tas
                                 current_due,
                                 &next_due,
                             );
+                            // 重复顶层任务完成生成下一期时，延续非放弃子任务并重置为未完成，
+                            // 子任务若自带截止日期/提醒则按同一周期偏移顺延。
+                            if existing_parent_task_id.is_none() {
+                                if let Ok(children) = get_children(&tx, id) {
+                                    for child in children {
+                                        if child.is_abandoned {
+                                            continue;
+                                        }
+                                        let next_child_due = child
+                                            .due_date
+                                            .as_deref()
+                                            .and_then(|cd| {
+                                                shift_due_date_by_delta(current_due, &next_due, cd)
+                                            });
+                                        let next_child_reminder =
+                                            match (&child.due_date, &child.reminder, &next_child_due)
+                                            {
+                                                (
+                                                    Some(old_cd),
+                                                    Some(old_cr),
+                                                    Some(new_cd),
+                                                ) => advance_reminder_time(old_cd, old_cr, new_cd),
+                                                _ => None,
+                                            };
+                                        if let Ok(next_child) = create(
+                                            &tx,
+                                            CreateTaskRequest {
+                                                title: child.title.clone(),
+                                                description: Some(child.description.clone()),
+                                                tag_ids: if child.tag_ids.is_empty() {
+                                                    None
+                                                } else {
+                                                    Some(child.tag_ids.clone())
+                                                },
+                                                parent_task_id: Some(next_task.id.clone()),
+                                                due_date: next_child_due.clone(),
+                                                priority: Some(child.priority),
+                                                reminder: next_child_reminder,
+                                                recurrence: None,
+                                                my_day_date: None,
+                                                source: child.source.clone(),
+                                            },
+                                        ) {
+                                            if let (Some(old_cd), Some(new_cd)) =
+                                                (child.due_date.as_deref(), next_child_due.as_deref())
+                                            {
+                                                let _ =
+                                                    reminder_repo::copy_reminders_for_next_occurrence(
+                                                        &tx,
+                                                        &child.id,
+                                                        &next_child.id,
+                                                        old_cd,
+                                                        new_cd,
+                                                    );
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1448,4 +1531,83 @@ mod tests {
         );
     }
 
+    #[test]
+    fn recurring_completion_carries_over_non_abandoned_subtasks_and_shifts_dates() {
+        use crate::models::task_reminder::CreateReminderRequest;
+
+        let conn = setup();
+        let mut parent_req = create_req("每周发布检查", None);
+        parent_req.due_date = Some("2026-12-04 18:00".to_string());
+        parent_req.recurrence = Some(r#"{"type":"weekly","interval":1}"#.to_string());
+        let first = create(&conn, parent_req).unwrap();
+
+        let mut c1_req = create_req("跑回归测试", Some(first.id.clone()));
+        c1_req.description = Some("执行完整单测与集成测试".to_string());
+        c1_req.due_date = Some("2026-12-03 15:00".to_string());
+        let c1 = create(&conn, c1_req).unwrap();
+        reminder_repo::create_reminder(
+            &conn,
+            CreateReminderRequest {
+                task_id: c1.id.clone(),
+                offset: "-30m".to_string(),
+                due_date: c1.due_date.clone(),
+            },
+        )
+        .unwrap();
+        // 勾选完成第一个子任务，下一期应重置为未完成
+        update(
+            &conn,
+            &c1.id,
+            UpdateTaskRequest {
+                is_completed: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let c2 = create(&conn, create_req("写变更日志", Some(first.id.clone()))).unwrap();
+        let c3 = create(&conn, create_req("旧版临时项", Some(first.id.clone()))).unwrap();
+        update(
+            &conn,
+            &c3.id,
+            UpdateTaskRequest {
+                is_abandoned: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // 完成第一期周期父任务
+        update(
+            &conn,
+            &first.id,
+            UpdateTaskRequest {
+                is_completed: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let all = get_all(&conn, TaskFilter::default()).unwrap();
+        let next = all
+            .iter()
+            .find(|t| t.id != first.id && !t.is_completed)
+            .expect("应生成下一期周期父任务");
+        assert_eq!(next.due_date.as_deref(), Some("2026-12-11 18:00"));
+
+        let next_children = get_children(&conn, &next.id).unwrap();
+        assert_eq!(next_children.len(), 2, "已放弃子任务不应延续到下一期");
+        assert_eq!(next_children[0].title, "跑回归测试");
+        assert_eq!(next_children[0].description, "执行完整单测与集成测试");
+        assert!(!next_children[0].is_completed, "延续的子任务应重置为未完成");
+        assert_eq!(next_children[0].due_date.as_deref(), Some("2026-12-10 15:00"));
+        assert_eq!(next_children[1].title, c2.title);
+        assert!(next_children[1].due_date.is_none());
+
+        let child_rems =
+            reminder_repo::get_reminders_for_task(&conn, &next_children[0].id).unwrap();
+        assert_eq!(child_rems.len(), 1);
+        assert_eq!(child_rems[0].reminder_time, "2026-12-10 14:30");
+        assert!(!child_rems[0].reminded);
+    }
 }

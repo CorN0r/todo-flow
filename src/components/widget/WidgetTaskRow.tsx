@@ -2,6 +2,7 @@ import { Check, ExternalLink, StickyNote, Timer } from 'lucide-react';
 import type { Task } from '../../domain/models/task';
 import { cn } from '../../lib/cn';
 import { PRIORITY_HEX } from '../../lib/priority';
+import { getSubtaskProgress } from '../../lib/subtask';
 import { formatWidgetDueLabel } from '../../lib/widgetTasks';
 
 interface WidgetTaskRowProps {
@@ -36,7 +37,9 @@ export function WidgetTaskRow({
   const dueMeta = formatWidgetDueLabel(task.due_date, today);
   const overdue = Boolean(dueMeta?.overdue && !task.is_completed);
   const prioHex = !task.is_completed && task.priority > 0 ? PRIORITY_HEX[task.priority] : null;
-  const childrenCount = task.children_count ?? 0;
+  const subtaskProgress = getSubtaskProgress(task.children, task.children_count);
+  const childrenCount = subtaskProgress.rawTotal;
+  const subtaskBadgeText = task.children && task.children.length > 0 ? subtaskProgress.label : `${childrenCount}子`;
 
   return (
     <div
@@ -98,10 +101,19 @@ export function WidgetTaskRow({
       >
         {childrenCount > 0 && (
           <span
-            className="px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-tertiary)] leading-none"
-            title={`${childrenCount} 个子任务`}
+            className={cn(
+              'px-1.5 py-0.5 rounded leading-none',
+              subtaskProgress.allDone
+                ? 'bg-[var(--signal-success-soft)] text-[var(--signal-success)]'
+                : 'bg-[var(--surface-recessed)] text-[var(--ink-tertiary)]',
+            )}
+            title={
+              task.children && task.children.length > 0
+                ? `子任务进度 ${subtaskProgress.label}`
+                : `${childrenCount} 个子任务`
+            }
           >
-            {childrenCount}子
+            {subtaskBadgeText}
           </span>
         )}
         {dueMeta && !task.is_completed && (

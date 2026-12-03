@@ -7,6 +7,7 @@ export type WeekStartsOn = 0 | 1;
 const WEEK_START_KEY = 'calendarWeekStartsOn';
 const HIDE_COMPLETED_KEY = 'calendarHideCompleted';
 const SHOW_GHOSTS_KEY = 'calendarShowGhosts';
+const SHOW_SUBTASKS_KEY = 'calendarShowSubtasks';
 const BACKLOG_OPEN_KEY = 'calendarBacklogOpen';
 
 function readWeekStartsOn(): WeekStartsOn {
@@ -38,6 +39,7 @@ interface CalendarState {
   weekStartsOn: WeekStartsOn;
   hideCompleted: boolean;
   showGhosts: boolean;
+  showSubtasks: boolean;
   backlogOpen: boolean;
   tagFilterId: string | null;
   setCurrentDate: (date: Date) => void;
@@ -46,6 +48,7 @@ interface CalendarState {
   toggleWeekStartsOn: () => void;
   toggleHideCompleted: () => void;
   toggleShowGhosts: () => void;
+  toggleShowSubtasks: () => void;
   toggleBacklogOpen: () => void;
   setTagFilterId: (tagId: string | null) => void;
   goNext: (modeOverride?: ViewMode) => void;
@@ -60,6 +63,7 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
   weekStartsOn: readWeekStartsOn(),
   hideCompleted: readBool(HIDE_COMPLETED_KEY, false),
   showGhosts: readBool(SHOW_GHOSTS_KEY, true),
+  showSubtasks: readBool(SHOW_SUBTASKS_KEY, true),
   backlogOpen: readBool(BACKLOG_OPEN_KEY, false),
   tagFilterId: null,
 
@@ -87,6 +91,12 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
     const next = !get().showGhosts;
     writeStorage(SHOW_GHOSTS_KEY, next ? '1' : '0');
     set({ showGhosts: next });
+  },
+
+  toggleShowSubtasks: () => {
+    const next = !get().showSubtasks;
+    writeStorage(SHOW_SUBTASKS_KEY, next ? '1' : '0');
+    set({ showSubtasks: next });
   },
 
   toggleBacklogOpen: () => {

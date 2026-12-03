@@ -9,6 +9,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { Portal } from '../shared/Portal';
 import type { Task } from '../../types/task';
 import { stripHtml } from '../../lib/html';
+import { buildSubtaskRestoreInput, getSubtaskProgress, getSubtaskStatusRestorePatch } from '../../lib/subtask';
 
 interface StickyNoteProps {
   task: Task;
@@ -57,7 +58,32 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
     if (selectedTaskIds.has(task.id)) setSelectedTaskId(null);
     deleteTask.mutate(task.id);
     toast.success(
-      () => (<span>任务已删除 &middot; <button onClick={async () => { const parent = await createTask.mutateAsync({ title: deleted.title, description: deleted.description, priority: deleted.priority, due_date: deleted.due_date || undefined, tag_ids: deleted.tag_ids, parent_task_id: deleted.parent_task_id || undefined }); for (const child of deletedChildren) { await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id }); } toast.dismiss(); }} className="font-semibold underline underline-offset-2 px-1 text-xs">撤销</button></span>),
+      () => (
+        <span>
+          任务已删除 &middot;{' '}
+          <button
+            onClick={async () => {
+              const parent = await createTask.mutateAsync({
+                title: deleted.title,
+                description: deleted.description,
+                priority: deleted.priority,
+                due_date: deleted.due_date || undefined,
+                tag_ids: deleted.tag_ids,
+                parent_task_id: deleted.parent_task_id || undefined,
+              });
+              for (const child of deletedChildren) {
+                const rebuilt = await createTask.mutateAsync(buildSubtaskRestoreInput(child, parent.id));
+                const patch = rebuilt?.id ? getSubtaskStatusRestorePatch(child, rebuilt.id) : null;
+                if (patch) updateTask.mutate(patch);
+              }
+              toast.dismiss();
+            }}
+            className="font-semibold underline underline-offset-2 px-1 text-xs"
+          >
+            撤销
+          </button>
+        </span>
+      ),
       { duration: 8000 },
     );
     setContextMenu(null);
@@ -120,7 +146,8 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
   const tapeTilt = rotation || -1.2;
   const menuItemCls = 'w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors duration-150';
 
-  const hasMeta = task.priority > 0 || !!task.my_day_date || !!task.due_date || (task.children_count || 0) > 0;
+  const subtaskProgress = getSubtaskProgress(task.children, task.children_count);
+  const hasMeta = task.priority > 0 || !!task.my_day_date || !!task.due_date || subtaskProgress.rawTotal > 0;
 
   return (
     <div
@@ -226,12 +253,14 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
                 <Calendar size={10.5} strokeWidth={1.75} />{formatDate(task.due_date)}
               </span>
             )}
-            {(task.children_count || 0) > 0 && (
+            {subtaskProgress.rawTotal > 0 && (
               <span className={cn(
                 'ml-auto text-[11px] tabular-nums',
-                isDark ? 'text-[var(--ink-primary)]/70' : 'text-[var(--ink-tertiary)]',
+                subtaskProgress.allDone
+                  ? 'text-[var(--signal-success)] font-medium'
+                  : (isDark ? 'text-[var(--ink-primary)]/70' : 'text-[var(--ink-tertiary)]'),
               )}>
-                {task.children?.filter(c => c.is_completed).length || 0}/{task.children_count}
+                {subtaskProgress.label}
               </span>
             )}
           </div>

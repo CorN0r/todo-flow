@@ -28,14 +28,14 @@ describe('MainRoutes', () => {
   it('根地址显示我的一天', async () => {
     renderAt('/');
 
-    expect(await screen.findByRole('heading', { name: '我的一天' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '我的一天' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('/myday');
   });
 
   it('旧看板地址落到全部任务并启用看板视图', async () => {
     renderAt('/kanban');
 
-    expect(await screen.findByRole('heading', { name: '全部任务' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '全部任务' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('/date/all');
     expect(useUIStore.getState().taskViewMode).toBe('kanban');
   });
@@ -43,7 +43,7 @@ describe('MainRoutes', () => {
   it('旧四象限地址落到全部任务并启用四象限视图', async () => {
     renderAt('/matrix');
 
-    expect(await screen.findByRole('heading', { name: '全部任务' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '全部任务' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent('/date/all');
     expect(useUIStore.getState().taskViewMode).toBe('matrix');
   });

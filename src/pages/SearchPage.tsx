@@ -64,6 +64,7 @@ export function SearchPage() {
   });
 
   const [results, setResults] = useState<Task[]>([]);
+  const [parentTitleMap, setParentTitleMap] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
@@ -109,6 +110,28 @@ export function SearchPage() {
 
       const tasks = await getRepositories().tasks.list(queryFilters);
       if (id !== searchIdRef.current) return;
+
+      const titleMap = new Map<string, string>();
+      for (const t of tasks) {
+        if (!t.parent_task_id) titleMap.set(t.id, t.title);
+      }
+      const missingParentIds = [
+        ...new Set(
+          tasks
+            .map((t) => t.parent_task_id)
+            .filter((pid): pid is string => typeof pid === 'string' && pid.length > 0 && !titleMap.has(pid)),
+        ),
+      ];
+      if (missingParentIds.length > 0) {
+        const parents = await Promise.all(
+          missingParentIds.map((pid) => getRepositories().tasks.get(pid).catch(() => null)),
+        );
+        if (id !== searchIdRef.current) return;
+        for (const detail of parents) {
+          if (detail?.task) titleMap.set(detail.task.id, detail.task.title);
+        }
+      }
+      setParentTitleMap(titleMap);
       setResults(tasks);
     } catch (err) {
       if (id !== searchIdRef.current) return;
@@ -381,7 +404,7 @@ export function SearchPage() {
         {loading ? (
           <LoadingSkeleton count={5} />
         ) : hasSearched && results.length > 0 ? (
-          <TaskList tasks={results} />
+          <TaskList tasks={results} parentTitleMap={parentTitleMap} />
         ) : hasSearched && (filters.query || hasActiveFilters) ? (
           <EmptyState
             icon={<Search size={36} />}

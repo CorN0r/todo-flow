@@ -217,4 +217,42 @@ describe('DateFilterPage', () => {
     expect(mockToggleMyDay).toHaveBeenCalledTimes(1);
     expect(mockToggleMyDay.mock.calls[0][1]).toBe(true);
   });
+
+  it('计划-今天以轻量折叠条提示主任务不在本时段的到期/逾期子任务，不污染主任务计数', () => {
+    const todayStr = format(new Date(), 'yyyy-MM-dd');
+    const yesterdayStr = format(addDays(new Date(), -1), 'yyyy-MM-dd');
+    const laterStr = format(addDays(new Date(), 5), 'yyyy-MM-dd');
+
+    mockRouter.params = { filter: 'today' };
+    mockTasks.data = [
+      buildTask({ id: 'p-today', title: '今日主任务', due_date: todayStr }),
+      buildTask({ id: 'c-same', title: '同日主任务的子步骤', parent_task_id: 'p-today', due_date: todayStr }),
+      buildTask({ id: 'p-later', title: '下周大项目', due_date: laterStr }),
+      buildTask({ id: 'c-today', title: '今日到期子步骤', parent_task_id: 'p-later', due_date: todayStr }),
+      buildTask({ id: 'c-overdue', title: '已逾期子步骤', parent_task_id: 'p-later', due_date: yesterdayStr }),
+    ];
+
+    renderWithProviders(<DateFilterPage />);
+
+    // 顶层任务计数不受子任务影响
+    expect(screen.getByRole('button', { name: '全部 1' })).toBeInTheDocument();
+
+    // 默认折叠，仅提示 2 项（排除主任务已在今天的 c-same）
+    const barToggle = screen.getByRole('button', { name: /另有 2 项今日到期或已逾期子任务/ });
+    expect(barToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('今日到期子步骤')).not.toBeInTheDocument();
+
+    // 展开后可见子任务与所属主任务芯片，支持直接勾选和点击查看详情
+    fireEvent.click(barToggle);
+    expect(barToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('今日到期子步骤')).toBeInTheDocument();
+    expect(screen.getByText('已逾期子步骤')).toBeInTheDocument();
+    expect(screen.getAllByText('下周大项目')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: '标记子任务完成 "今日到期子步骤"' }));
+    expect(mockUpdateMutate).toHaveBeenCalledWith({ id: 'c-today', is_completed: true });
+
+    fireEvent.click(screen.getByText('今日到期子步骤'));
+    expect(useUIStore.getState().selectedTaskId).toBe('c-today');
+  });
 });

@@ -26,6 +26,7 @@ import { HideMyDayBadgeContext } from './taskCardContext';
 import { Portal } from '../shared/Portal';
 import { priorityColors, priorityLabels } from '../../lib/priority';
 import { adjustContextMenuPosition, formatDate, isOverdue, todayISO, withPreservedTime } from '../../lib/date';
+import { buildSubtaskRestoreInput, getSubtaskProgress, getSubtaskStatusRestorePatch } from '../../lib/subtask';
 import { cn } from '../../lib/cn';
 import type { Task } from '../../types/task';
 import type { Tag } from '../../types/tag';
@@ -110,8 +111,8 @@ export function BoardTaskCard({
   const extraTagCount = Math.max(0, visibleTags.length - shownTags.length);
 
   const children = task.children || [];
-  const subtaskTotal = children.length > 0 ? children.length : (task.children_count || 0);
-  const subtaskDone = children.length > 0 ? children.filter((c) => c.is_completed).length : 0;
+  const subtaskProgress = getSubtaskProgress(children, task.children_count);
+  const subtaskTotal = subtaskProgress.rawTotal;
 
   const dueDisplay = useMemo(() => {
     if (!task.due_date) return '';
@@ -206,11 +207,9 @@ export function BoardTaskCard({
               parent_task_id: task.parent_task_id || undefined,
             });
             for (const child of deletedChildren) {
-              await createTask.mutateAsync({
-                title: child.title,
-                description: child.description,
-                parent_task_id: parent.id,
-              });
+              const rebuilt = await createTask.mutateAsync(buildSubtaskRestoreInput(child, parent.id));
+              const patch = rebuilt?.id ? getSubtaskStatusRestorePatch(child, rebuilt.id) : null;
+              if (patch) updateTask.mutate(patch);
             }
             toast.dismiss();
           }}
@@ -373,11 +372,23 @@ export function BoardTaskCard({
                     {subtaskTotal > 0 && (
                       <span
                         data-testid="board-card-subtasks"
-                        className="tabular-nums text-[var(--ink-tertiary)] inline-flex items-center gap-0.5 shrink-0"
-                        title="子任务进度"
+                        className={cn(
+                          'tabular-nums inline-flex items-center gap-0.5 shrink-0',
+                          subtaskProgress.allDone
+                            ? 'text-[var(--signal-success)] font-medium'
+                            : 'text-[var(--ink-tertiary)]',
+                        )}
+                        title={
+                          subtaskProgress.overdueCount > 0
+                            ? `子任务进度（含 ${subtaskProgress.overdueCount} 个逾期）`
+                            : '子任务进度'
+                        }
                       >
                         <ListChecks size={11} strokeWidth={1.75} />
-                        <span>{children.length > 0 ? `${subtaskDone}/${subtaskTotal}` : `${subtaskTotal}`}</span>
+                        <span>{subtaskProgress.label}</span>
+                        {subtaskProgress.overdueCount > 0 && !task.is_completed && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--signal-danger)] shrink-0" />
+                        )}
                       </span>
                     )}
                     {showMyDay && (

@@ -13,6 +13,7 @@ import { TaskDetail } from '../tasks/TaskDetail';
 import { Portal } from '../shared/Portal';
 import { mergeVisibleTaskOrder } from '../../lib/taskOrder';
 import { isOverdue } from '../../lib/date';
+import { buildSubtaskRestoreInput, getSubtaskProgress, getSubtaskStatusRestorePatch } from '../../lib/subtask';
 
 interface UnifiedLayoutProps {
   tasks: Task[];
@@ -26,7 +27,9 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
   const deleteTask = useDeleteTask();
   const createTask = useCreateTask();
   const reorderTasks = useReorderTasks();
-  const selectedTask = tasks.find((t) => t.id === selectedTaskId);
+  const selectedTask = tasks.find(
+    (t) => t.id === selectedTaskId || (t.children || []).some((c) => c.id === selectedTaskId),
+  );
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -50,7 +53,32 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
     setCtxMenu(null);
     setSelectedTaskId(null);
     deleteTask.mutate(t.id);
-    toast.success(() => (<span>任务已删除 &middot; <button onClick={async () => { const parent = await createTask.mutateAsync({ title: t.title, description: t.description, priority: t.priority, due_date: t.due_date || undefined, tag_ids: t.tag_ids, parent_task_id: t.parent_task_id || undefined }); for (const child of deletedChildren) { await createTask.mutateAsync({ title: child.title, description: child.description, parent_task_id: parent.id }); } toast.dismiss(); }} className="font-semibold underline underline-offset-2 px-1 text-xs">撤销</button></span>), { duration: 8000 });
+    toast.success(() => (
+      <span>
+        任务已删除 &middot;{' '}
+        <button
+          onClick={async () => {
+            const parent = await createTask.mutateAsync({
+              title: t.title,
+              description: t.description,
+              priority: t.priority,
+              due_date: t.due_date || undefined,
+              tag_ids: t.tag_ids,
+              parent_task_id: t.parent_task_id || undefined,
+            });
+            for (const child of deletedChildren) {
+              const rebuilt = await createTask.mutateAsync(buildSubtaskRestoreInput(child, parent.id));
+              const patch = rebuilt?.id ? getSubtaskStatusRestorePatch(child, rebuilt.id) : null;
+              if (patch) updateTask.mutate(patch);
+            }
+            toast.dismiss();
+          }}
+          className="font-semibold underline underline-offset-2 px-1 text-xs"
+        >
+          撤销
+        </button>
+      </span>
+    ), { duration: 8000 });
   };
 
   const handleDeleteClick = (t: Task) => {
@@ -141,7 +169,7 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
 
         {/* Right detail editorial canvas: TaskDetail owns fixed chrome + independent scroll viewport */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-          {selectedTask ? <TaskDetail key={selectedTask.id} compactTop /> : tasks.length > 0 && (
+          {selectedTask && selectedTaskId ? <TaskDetail key={selectedTaskId} compactTop /> : tasks.length > 0 && (
             <div className="flex items-center justify-center h-full text-[var(--ink-tertiary)] text-[13px]">选择左侧任务查看详情</div>
           )}
         </div>
@@ -269,11 +297,23 @@ function SortableItem({ task, isSelected, onSelect, onContextMenu, updateTask }:
         </span>
         {task.is_pinned && <Pin size={10.5} className="shrink-0 text-[var(--ink-tertiary)]" />}
         {task.source === 'agent' && <Sparkles size={10.5} className="shrink-0 text-[var(--accent-ink)]" />}
-        {(task.children_count || 0) > 0 && (
-          <span className="px-1 py-[0.5px] rounded bg-[var(--chip-surface)] text-[10px] tabular-nums text-[var(--ink-tertiary)] shrink-0">
-            {task.children_count}
-          </span>
-        )}
+        {(() => {
+          const prog = getSubtaskProgress(task.children, task.children_count);
+          if (prog.rawTotal <= 0) return null;
+          return (
+            <span
+              className={cn(
+                'px-1 py-[0.5px] rounded text-[10px] tabular-nums shrink-0',
+                prog.allDone
+                  ? 'bg-[var(--signal-success-soft)] text-[var(--signal-success)]'
+                  : 'bg-[var(--chip-surface)] text-[var(--ink-tertiary)]',
+              )}
+              title="子任务进度"
+            >
+              {prog.label}
+            </span>
+          );
+        })()}
         {task.priority > 0 && <Flag size={10.5} strokeWidth={1.75} className={cn('shrink-0', priorityColors[task.priority])} />}
       </div>
     </div>

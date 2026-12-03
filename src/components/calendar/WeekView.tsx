@@ -1,6 +1,6 @@
 ﻿import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Repeat } from 'lucide-react';
+import { Plus, Repeat, CornerDownRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../../lib/cn';
 import { useCalendarStore } from '../../stores/calendarStore';
@@ -94,6 +94,9 @@ function DraggableWeekTask({
                 }
         }
       >
+        {ev.task.parent_task_id && (
+          <CornerDownRight size={10.5} className="shrink-0 text-[var(--ink-tertiary)] opacity-80" aria-label="子任务" />
+        )}
         {dueTime && (
           <span className="tabular-nums text-[11px] text-[var(--ink-tertiary)] shrink-0">
             {dueTime}
@@ -151,6 +154,7 @@ export function WeekView({ activeTasks = [] }: WeekViewProps) {
     weekStartsOn,
     hideCompleted,
     showGhosts,
+    showSubtasks,
     backlogOpen,
     tagFilterId,
     setCurrentDate,
@@ -160,6 +164,7 @@ export function WeekView({ activeTasks = [] }: WeekViewProps) {
     weekStartsOn,
     hideCompleted,
     showGhosts,
+    showSubtasks,
     tagFilterId,
     recurringTasks: activeTasks,
   });

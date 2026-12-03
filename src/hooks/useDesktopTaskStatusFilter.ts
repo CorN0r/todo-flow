@@ -28,7 +28,9 @@ export function useDesktopTaskStatusFilter(
   useEffect(() => {
     if (
       selectedTaskId
-      && !filteredTasks.some((task) => task.id === selectedTaskId)
+      && !filteredTasks.some(
+        (task) => task.id === selectedTaskId || (task.children || []).some((child) => child.id === selectedTaskId),
+      )
       && !extraDetailTaskIds?.has(selectedTaskId)
     ) {
       setSelectedTaskId(null);

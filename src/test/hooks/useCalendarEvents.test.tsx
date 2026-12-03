@@ -14,13 +14,15 @@ import { useTasks } from '../../hooks/useTasks';
 function TestComponent({
   currentDate,
   viewMode,
+  options,
   onResult,
 }: {
   currentDate: Date;
   viewMode: 'month' | 'week' | 'day';
+  options?: Parameters<typeof useCalendarEvents>[2];
   onResult: (result: ReturnType<typeof useCalendarEvents>) => void;
 }) {
-  const result = useCalendarEvents(currentDate, viewMode);
+  const result = useCalendarEvents(currentDate, viewMode, options);
   onResult(result);
   return null;
 }
@@ -28,12 +30,13 @@ function TestComponent({
 function renderHook(
   currentDate: Date,
   viewMode: 'month' | 'week' | 'day',
+  options?: Parameters<typeof useCalendarEvents>[2],
 ): ReturnType<typeof useCalendarEvents> {
   let captured: ReturnType<typeof useCalendarEvents> = null!;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <TestComponent currentDate={currentDate} viewMode={viewMode} onResult={(r) => { captured = r; }} />
+      <TestComponent currentDate={currentDate} viewMode={viewMode} options={options} onResult={(r) => { captured = r; }} />
     </QueryClientProvider>,
   );
   return captured;
@@ -114,5 +117,18 @@ describe('useCalendarEvents', () => {
 
     const result = renderHook(new Date('2026-06-15'), 'month');
     expect(result.eventsByDate['2026-06-15'].map((e) => e.task.id)).toEqual(['er', 'lt', 'ad']);
+  });
+
+  it('includes in-range dated subtasks when showSubtasks is enabled and excludes out-of-range ones', () => {
+    const parent = makeTask({ id: 'p1', due_date: '2026-06-20', tag_ids: ['tag-1'] });
+    const subInRange = makeTask({ id: 's1', parent_task_id: 'p1', due_date: '2026-06-15 10:00', tag_ids: [] });
+    const subOutOfRange = makeTask({ id: 's2', parent_task_id: 'p1', due_date: '2026-08-01', tag_ids: [] });
+    vi.mocked(useTasks).mockReturnValue({ data: [parent, subInRange, subOutOfRange], isLoading: false } as any);
+
+    const hiddenResult = renderHook(new Date('2026-06-15'), 'month', { showSubtasks: false });
+    expect(hiddenResult.events.map((e) => e.task.id)).toEqual(['p1']);
+
+    const shownResult = renderHook(new Date('2026-06-15'), 'month', { showSubtasks: true, tagFilterId: 'tag-1' });
+    expect(shownResult.events.map((e) => e.task.id)).toEqual(['p1', 's1']);
   });
 });
