@@ -63,12 +63,228 @@ ${StrLoc}
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
+!define SINGLE_INSTANCE_MUTEX "TodoFlow_SingleInstance_Global_Mutex"
 
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
+
+; Tests whether targetDir (or its nearest existing ancestor) is writable by the current user.
+; Leaves 1 (writable) or 0 (not writable) on the NSIS stack without clobbering registers.
+!macro TestDirWritable targetDir
+  !define TestDirUID ${__LINE__}
+  Push $0
+  Push $1
+  Push $2
+  StrCpy $0 "${targetDir}"
+  test_dir_walk_${TestDirUID}:
+    System::Call 'kernel32::GetFileAttributesW(w r0) i .r1'
+    ${If} $1 <> -1
+      IntOp $2 $1 & 0x10 ; FILE_ATTRIBUTE_DIRECTORY
+      ${If} $2 <> 0
+        Goto test_dir_probe_${TestDirUID}
+      ${EndIf}
+    ${EndIf}
+    ${GetParent} "$0" $1
+    ${If} $1 == ""
+    ${OrIf} $1 == "$0"
+      Goto test_dir_fail_${TestDirUID}
+    ${EndIf}
+    StrCpy $0 "$1"
+    Goto test_dir_walk_${TestDirUID}
+  test_dir_probe_${TestDirUID}:
+    StrCpy $1 $0 1 -1
+    ${If} $1 == "\"
+      StrCpy $2 "$0.todoflow_write_test"
+    ${Else}
+      StrCpy $2 "$0\.todoflow_write_test"
+    ${EndIf}
+    ClearErrors
+    FileOpen $1 "$2" w
+    IfErrors test_dir_fail_${TestDirUID}
+    FileClose $1
+    Delete "$2"
+    ClearErrors
+    StrCpy $0 1
+    Goto test_dir_done_${TestDirUID}
+  test_dir_fail_${TestDirUID}:
+    ClearErrors
+    StrCpy $0 0
+  test_dir_done_${TestDirUID}:
+    Pop $2
+    Pop $1
+    Exch $0
+  !undef TestDirUID
+!macroend
+
+; Reliably ensures the main binary is stopped and unlocked before writing/deleting files.
+; Avoids nsis_tauri_utils::FindProcessCurrentUser / KillProcessCurrentUser (v0.5.3 has a get_sid
+; use-after-free, misses elevated instances under currentUser, and does not wait for process exit).
+!macro EnsureAppStoppedAndUnlocked executableName productName
+  !define EnsureUID ${__LINE__}
+  Push $0
+  Push $1
+  Push $5
+  Push $6
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+
+  nsis_tauri_utils::StrReplace "$(appRunning)" "{{product_name}}" "${productName}"
+  Pop $R1
+  nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${productName}"
+  Pop $R2
+  nsis_tauri_utils::StrReplace "$(failedToKillApp)" "{{product_name}}" "${productName}"
+  Pop $R3
+  nsis_tauri_utils::StrReplace "$(appStillLockedRetry)" "{{product_name}}" "${productName}"
+  Pop $R4
+
+  ensure_check_${EnsureUID}:
+    ; 1) Detect any running instance in the current logon session via the single-instance mutex.
+    ;    ERROR_ACCESS_DENIED (5) also means the mutex exists (e.g. an elevated TodoFlow instance).
+    StrCpy $0 0
+    System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "${SINGLE_INSTANCE_MUTEX}") p .r5 ?e'
+    Pop $6
+    ${If} $5 P<> 0
+      System::Call 'kernel32::CloseHandle(p r5)'
+      StrCpy $0 1
+    ${ElseIf} $6 = 5
+      StrCpy $0 1
+    ${EndIf}
+
+    ; 2) Directly probe whether the target executable is locked for exclusive write.
+    StrCpy $1 0
+    ${If} ${FileExists} "$INSTDIR\${executableName}"
+      SetFileAttributes "$INSTDIR\${executableName}" NORMAL
+      StrCpy $6 "$INSTDIR\${executableName}"
+      System::Call 'kernel32::CreateFileW(w r6, i 0x40000000, i 0, p 0, i 3, i 0x80, p 0) p .r5'
+      ${If} $5 P= -1
+        StrCpy $1 1
+      ${Else}
+        System::Call 'kernel32::CloseHandle(p r5)'
+      ${EndIf}
+    ${EndIf}
+
+    ${If} $0 = 0
+    ${AndIf} $1 = 0
+      Goto ensure_done_${EnsureUID}
+    ${EndIf}
+
+    IfSilent ensure_kill_${EnsureUID} 0
+    ${If} $PassiveMode <> 1
+      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$R2" IDOK ensure_kill_${EnsureUID} IDCANCEL ensure_cancel_${EnsureUID}
+    ${EndIf}
+
+  ensure_kill_${EnsureUID}:
+    ; Terminate current user's non-elevated instances without calling KillProcessCurrentUser.
+    nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /IM "${executableName}"'
+    Pop $5 ; exit code
+    Pop $6 ; output
+    ${If} $5 <> 0
+      nsis_tauri_utils::KillProcess "${executableName}"
+      Pop $5
+    ${EndIf}
+
+    ; Poll up to 5 seconds (25 x 200ms) until both the mutex and the executable lock are released.
+    ${For} $R5 1 25
+      Sleep 200
+
+      StrCpy $0 0
+      System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "${SINGLE_INSTANCE_MUTEX}") p .r5 ?e'
+      Pop $6
+      ${If} $5 P<> 0
+        System::Call 'kernel32::CloseHandle(p r5)'
+        StrCpy $0 1
+      ${ElseIf} $6 = 5
+        StrCpy $0 1
+      ${EndIf}
+
+      StrCpy $1 0
+      ${If} ${FileExists} "$INSTDIR\${executableName}"
+        StrCpy $6 "$INSTDIR\${executableName}"
+        System::Call 'kernel32::CreateFileW(w r6, i 0x40000000, i 0, p 0, i 3, i 0x80, p 0) p .r5'
+        ${If} $5 P= -1
+          StrCpy $1 1
+        ${Else}
+          System::Call 'kernel32::CloseHandle(p r5)'
+        ${EndIf}
+      ${EndIf}
+
+      ${If} $0 = 0
+      ${AndIf} $1 = 0
+        Goto ensure_done_${EnsureUID}
+      ${EndIf}
+    ${Next}
+
+    ; Still running or locked (e.g. elevated process or antivirus/external lock).
+    IfSilent ensure_silent_fail_${EnsureUID} 0
+    ${If} $PassiveMode = 1
+      Goto ensure_abort_failed_${EnsureUID}
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$R4" IDRETRY ensure_check_${EnsureUID}
+    Goto ensure_cancel_${EnsureUID}
+
+  ensure_silent_fail_${EnsureUID}:
+    System::Call 'kernel32::AttachConsole(i -1)i.r0'
+    ${If} $0 <> 0
+      System::Call 'kernel32::GetStdHandle(i -11)i.r0'
+      System::Call 'kernel32::SetConsoleTextAttribute(i r0, i 0x0004)' ; set red color
+      FileWrite $0 "$R3$\n"
+    ${EndIf}
+    Pop $R5
+    Pop $R4
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Pop $6
+    Pop $5
+    Pop $1
+    Pop $0
+    Abort
+
+  ensure_abort_failed_${EnsureUID}:
+    StrCpy $R0 "$R3"
+    Pop $R5
+    Pop $R4
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Pop $6
+    Pop $5
+    Pop $1
+    Pop $0
+    Abort "$R0"
+
+  ensure_cancel_${EnsureUID}:
+    StrCpy $R0 "$R1"
+    Pop $R5
+    Pop $R4
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Pop $6
+    Pop $5
+    Pop $1
+    Pop $0
+    Abort "$R0"
+
+  ensure_done_${EnsureUID}:
+    ClearErrors
+    Pop $R5
+    Pop $R4
+    Pop $R3
+    Pop $R2
+    Pop $R1
+    Pop $6
+    Pop $5
+    Pop $1
+    Pop $0
+  !undef EnsureUID
+!macroend
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -190,6 +406,8 @@ Function PageReinstall
   ; our ${PRODUCTNAME} and ${MANUFACTURER} but wasn't installed by our WiX installer,
   ; however, this should be fine since the user will have to confirm the uninstallation
   ; and they can chose to abort it if doesn't make sense.
+  StrCpy $WixMode 0
+  StrCpy $R6 ""
   StrCpy $0 0
   wix_loop:
     EnumRegKey $1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" $0
@@ -201,7 +419,9 @@ Function PageReinstall
     ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "UninstallString"
     ${StrCase} $R1 $R0 "L"
     ${StrLoc} $R0 $R1 "msiexec" ">"
-    StrCmp $R0 0 0 wix_loop_done
+    ${If} $R0 == ""
+      Goto wix_loop
+    ${EndIf}
     StrCpy $WixMode 1
     StrCpy $R6 "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1"
     Goto compare_version
@@ -221,6 +441,7 @@ Function PageReinstall
   ${Else}
     ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
   ${EndIf}
+  StrCpy $R5 $R0
   ${IfThen} $R0 == "" ${|} StrCpy $R4 "$(unknown)" ${|}
 
   nsis_tauri_utils::SemverCompare "${VERSION}" $R0
@@ -239,6 +460,14 @@ Function PageReinstall
     !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(choowHowToInstall)"
   ; Downgrading
   ${ElseIf} $R0 = -1
+    !if "${ALLOWDOWNGRADES}" == "false"
+      ${IfNot} ${Silent}
+        ${If} $PassiveMode <> 1
+          MessageBox MB_ICONSTOP|MB_OK "$(downgradeBlocked)"
+        ${EndIf}
+      ${EndIf}
+      Quit
+    !endif
     StrCpy $R1 "$(newerVersionInstalled)"
     StrCpy $R2 "$(uninstallBeforeInstalling)"
     !if "${ALLOWDOWNGRADES}" == "true"
@@ -323,29 +552,46 @@ Function PageLeaveReinstall
 
     ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
 
-    ${If} $0 <> 0
-    ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-      ; User cancelled wix uninstaller? return to select un/reinstall page
-      ${If} $WixMode = 1
-      ${AndIf} $0 = 1602
-        Abort
+    ; Because PageLeaveReinstall is invoked from PageReinstall (a page creator function),
+    ; Abort would skip the page and continue installing side-by-side. Always Quit on failure/cancel.
+    ${If} $WixMode = 1
+      ReadRegStr $R2 HKLM "$R6" "UninstallString"
+      ${If} $0 <> 0
+      ${OrIf} $R2 != ""
+        ; User cancelled WiX uninstaller
+        ${If} $0 = 1602
+          Quit
+        ${EndIf}
+        MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
+        Quit
       ${EndIf}
-
-      ; User cancelled NSIS uninstaller? return to select un/reinstall page
-      ${If} $0 = 1
-        Abort
+    ${Else}
+      ${If} $0 <> 0
+      ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+        ; User cancelled NSIS uninstaller
+        ${If} $0 = 1
+          Quit
+        ${EndIf}
+        MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
+        Quit
       ${EndIf}
-
-      ; Other erros? show generic error message and return to select un/reinstall page
-      MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
-      Abort
     ${EndIf}
   reinst_done:
 FunctionEnd
 
 ; 5. Choose install directory page
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryPageLeave
 !insertmacro MUI_PAGE_DIRECTORY
+
+Function DirectoryPageLeave
+  !insertmacro TestDirWritable "$INSTDIR"
+  Pop $R0
+  ${If} $R0 <> 1
+    MessageBox MB_ICONSTOP|MB_OK "$(dirNotWritable)"
+    Abort
+  ${EndIf}
+FunctionEnd
 
 ; 6. Start menu shortcut page
 Var AppStartMenuFolder
@@ -433,6 +679,23 @@ FunctionEnd
   !include "{{this}}"
 {{/each}}
 
+!ifndef TODOFLOW_SIDECAR
+  !define TODOFLOW_SIDECAR "todoflow-mcp.exe"
+!endif
+
+LangString appStillLockedRetry ${LANG_ENGLISH} "Unable to automatically close {{product_name}} (it may be running as Administrator or locked by another program).$\n$\nPlease close {{product_name}} manually and click Retry, or click Cancel to exit setup."
+LangString appStillLockedRetry ${LANG_SIMPCHINESE} "无法自动关闭 {{product_name}}（可能正以管理员身份运行，或文件被其他程序占用）。$\n$\n请手动关闭 {{product_name}} 后点击“重试”，或点击“取消”退出安装。"
+LangString dirNotWritable ${LANG_ENGLISH} "Cannot write to the selected installation folder:$\n$INSTDIR$\n$\nThis installer runs for the current user without administrator privileges. Please choose a writable folder (such as the default AppData\Local\TodoFlow)."
+LangString dirNotWritable ${LANG_SIMPCHINESE} "所选安装目录没有写入权限：$\n$INSTDIR$\n$\n当前安装包为单用户模式（无需管理员权限），请选择有写入权限的目录（例如默认的 AppData\Local\TodoFlow）。"
+LangString downgradeBlocked ${LANG_ENGLISH} "A newer version of ${PRODUCTNAME} ($R5) is already installed. Direct downgrade to ${VERSION} is disabled to protect your local database.$\n$\nIf you really want to install an older version, please uninstall the current version first."
+LangString downgradeBlocked ${LANG_SIMPCHINESE} "系统中已安装更新版本的 ${PRODUCTNAME}（$R5），为保护本地数据库结构，已阻止直接降级到 ${VERSION}。$\n$\n如确需安装旧版本，请先卸载当前版本。"
+LangString sidecarLockedRetry ${LANG_ENGLISH} "Cannot replace ${TODOFLOW_SIDECAR} because it is locked and could not be moved aside.$\n$\nPlease close MCP clients using it (such as Claude Desktop or Cursor) and click Retry, or click Cancel to exit setup."
+LangString sidecarLockedRetry ${LANG_SIMPCHINESE} "无法替换正在被占用的 ${TODOFLOW_SIDECAR}（重命名避让失败）。$\n$\n请先关闭正在使用它的 MCP 客户端（如 Claude Desktop / Cursor）后点击“重试”，或点击“取消”退出安装。"
+LangString sidecarLockedAbort ${LANG_ENGLISH} "Installation aborted because ${TODOFLOW_SIDECAR} is locked and could not be replaced."
+LangString sidecarLockedAbort ${LANG_SIMPCHINESE} "${TODOFLOW_SIDECAR} 正被占用且无法替换，已安全中止安装。"
+LangString sidecarRunningUninstall ${LANG_ENGLISH} "${TODOFLOW_SIDECAR} is currently running (likely used by an MCP client).$\n$\nClick Yes to force close it and remove it cleanly, or No to skip removing this file."
+LangString sidecarRunningUninstall ${LANG_SIMPCHINESE} "${TODOFLOW_SIDECAR} 当前正在运行（可能被 MCP 客户端占用）。$\n$\n点击“是”强制结束它以便彻底卸载，点击“否”跳过删除该文件。"
+
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
   ${IfNot} ${Errors}
@@ -487,15 +750,21 @@ Section EarlyChecks
   ; Abort silent installer if downgrades is disabled
   !if "${ALLOWDOWNGRADES}" == "false"
   ${If} ${Silent}
-    ; If downgrading
-    ${If} $R0 = -1
-      System::Call 'kernel32::AttachConsole(i -1)i.r0'
-      ${If} $0 <> 0
-        System::Call 'kernel32::GetStdHandle(i -11)i.r0'
-        System::call 'kernel32::SetConsoleTextAttribute(i r0, i 0x0004)' ; set red color
-        FileWrite $0 "$(silentDowngrades)"
+    ; In silent mode, GUI pages (including PageReinstall) are skipped, so compare versions here.
+    ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ${If} $R0 != ""
+      nsis_tauri_utils::SemverCompare "${VERSION}" $R0
+      Pop $R0
+      ; If downgrading
+      ${If} $R0 = -1
+        System::Call 'kernel32::AttachConsole(i -1)i.r0'
+        ${If} $0 <> 0
+          System::Call 'kernel32::GetStdHandle(i -11)i.r0'
+          System::call 'kernel32::SetConsoleTextAttribute(i r0, i 0x0004)' ; set red color
+          FileWrite $0 "$(silentDowngrades)"
+        ${EndIf}
+        Abort
       ${EndIf}
-      Abort
     ${EndIf}
   ${EndIf}
   !endif
@@ -555,6 +824,7 @@ Section WebView2
         DetailPrint "$(installingWebview2)"
         ; $6 holds the path to the webview2 installer
         ExecWait "$6 ${WEBVIEW2INSTALLERARGS} /install" $1
+        Delete "$6"
         ${If} $1 = 0
           DetailPrint "$(webview2InstallSuccess)"
         ${Else}
@@ -595,13 +865,22 @@ Section WebView2
 SectionEnd
 
 Section Install
+  ; Also guard /S and /P installs where DirectoryPageLeave is skipped.
+  !insertmacro TestDirWritable "$INSTDIR"
+  Pop $R0
+  ${If} $R0 <> 1
+    Abort "$(dirNotWritable)"
+  ${EndIf}
+
   SetOutPath $INSTDIR
+
+  ; Ensure the main binary is stopped and unlocked BEFORE preinstall hooks move sidecars aside,
+  ; so cancelling or aborting here leaves the existing installation untouched.
+  !insertmacro EnsureAppStoppedAndUnlocked "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
-
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -677,6 +956,12 @@ Section Install
     WriteRegStr SHCTX "${UNINSTKEY}" "HelpLink" "${HOMEPAGE}"
   !endif
 
+  ; Keep HKCU Run autostart entry aligned if the user enabled autostart and changed $INSTDIR.
+  ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+  ${If} $R0 != ""
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+  ${EndIf}
+
   ; Create start menu shortcut
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
     Call CreateOrUpdateStartMenuShortcut
@@ -734,11 +1019,12 @@ FunctionEnd
 
 Section Uninstall
 
+  ; Stop and verify the main binary is unlocked before pre-uninstall hooks touch sidecars.
+  !insertmacro EnsureAppStoppedAndUnlocked "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
-
-  !insertmacro CheckIfAppIsRunning "${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
   ; Delete the app directory and its content from disk
   ; Copy main executable
