@@ -307,27 +307,21 @@ mod desktop {
                     .any(|(_, w)| w.is_visible().unwrap_or(false));
                 if any_visible {
                     for (_, w) in &note_windows {
-                        let _ = w.hide();
+                        crate::note_window::hide(w);
                     }
                 } else {
                     for (label, w) in &note_windows {
                         let task_id = &label["note-".len()..];
-                        let pinned = app
-                            .try_state::<crate::AppState>()
-                            .and_then(|state| {
-                                state.db().ok().map(|conn| {
-                                    crate::db::task_note_repo::get(&conn, task_id)
-                                        .ok()
-                                        .flatten()
-                                        .is_some()
-                                })
+                        let always_on_top = app.try_state::<crate::AppState>().and_then(|state| {
+                            state.db().ok().and_then(|conn| {
+                                crate::db::task_note_repo::get(&conn, task_id)
+                                    .ok()
+                                    .flatten()
+                                    .map(|note| note.always_on_top)
                             })
-                            .unwrap_or(false);
-                        if pinned {
-                            // show 只让窗口可见,不会抬到其它应用之上;
-                            // 逐个 set_focus 把便签抬到前台,确保"显示"真的看得见
-                            let _ = w.show();
-                            let _ = w.set_focus();
+                        });
+                        if let Some(always_on_top) = always_on_top {
+                            crate::note_window::show(w, always_on_top, true);
                         }
                     }
                 }

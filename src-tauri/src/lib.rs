@@ -6,6 +6,7 @@ mod db_watcher;
 pub mod error;
 pub mod mcp;
 pub mod models;
+mod note_window;
 mod reminders;
 pub mod shortcuts;
 pub mod workspace;
@@ -220,6 +221,8 @@ impl AppState {
 
 /// 应用退出前的收尾。
 pub(crate) fn on_exit(handle: &tauri::AppHandle) {
+    #[cfg(target_os = "windows")]
+    note_window::shutdown();
     // 把主窗口最新的位置与尺寸落盘
     #[cfg(not(mobile))]
     window_state::flush(handle);

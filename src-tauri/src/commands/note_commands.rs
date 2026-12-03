@@ -179,7 +179,7 @@ pub(crate) fn build_note_window(
         (note.width as f64, note.height as f64)
     };
 
-    let win = tauri::WebviewWindowBuilder::new(
+    let builder = tauri::WebviewWindowBuilder::new(
         app,
         &label,
         tauri::WebviewUrl::App(format!("/?note={}", note.task_id).into()),
@@ -187,14 +187,16 @@ pub(crate) fn build_note_window(
     .title("任务便签")
     .inner_size(init_w, init_h)
     .decorations(false)
-    .always_on_top(note.always_on_top)
     .skip_taskbar(true)
     .resizable(false)
     .visible(false)
     .transparent(true)
-    .shadow(false)
-    .build()
-    .map_err(|e| AppError::Generic(format!("创建便签窗口失败: {}", e)))?;
+    .shadow(false);
+    #[cfg(target_os = "windows")]
+    let builder = builder.minimizable(false).focused(false);
+    let win = builder
+        .build()
+        .map_err(|e| AppError::Generic(format!("创建便签窗口失败: {}", e)))?;
 
     // 位置:已有坐标直接恢复;否则由 find_free_position 找不与可见便签重叠的空位。
     // 注意:必须在挂事件监听之前完成初始定位——建窗时 Moved(0,0) 等噪声事件
@@ -244,8 +246,7 @@ pub(crate) fn build_note_window(
                 // 必死锁(实测于 tauri 2.11 / Windows WebView2)。因此便签窗口只隐藏不销毁,
                 // 系统级关闭(Alt+F4 等)一律拦截转为"取消固定并隐藏"。
                 api.prevent_close();
-                let w = win_event.clone();
-                let _ = w.hide();
+                crate::note_window::hide(&win_event);
                 if let Ok(conn) = db.lock() {
                     let _ = task_note_repo::delete(&conn, &task_id);
                 }
@@ -262,7 +263,7 @@ pub(crate) fn build_note_window(
         });
     }
 
-    let _ = win.show();
+    crate::note_window::show(&win, note.always_on_top, false);
     // 启动早期 set_position 在隐藏窗口上可能不生效,show 后再落一次
     if let Some(pos) = initial_pos {
         let _ = win.set_position(pos);
@@ -302,7 +303,6 @@ pub async fn open_task_note(
     // 窗口已存在(之前被"关闭"只是隐藏) → 直接复用:按行重放标志后显示。
     // 绝不销毁重建——本进程内 destroy 后再 build 必死锁。
     if let Some(win) = app.get_webview_window(&note_label(&task_id)) {
-        let _ = win.set_always_on_top(note.always_on_top);
         let (w, h) = if note.collapsed {
             (COLLAPSED_WIDTH, COLLAPSED_HEIGHT)
         } else {
@@ -319,8 +319,7 @@ pub async fn open_task_note(
             let _ = win.set_position(pos);
         }
         let _ = win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(w, h)));
-        let _ = win.show();
-        let _ = win.set_focus();
+        crate::note_window::show(&win, note.always_on_top, true);
         let _ = app.emit("task-notes-changed", ());
         return Ok(());
     }
@@ -342,7 +341,7 @@ pub fn close_task_note(
     }
     // 只隐藏不销毁:destroy 后任何 build() 都会死锁(见 build_note_window 注释)
     if let Some(win) = app.get_webview_window(&note_label(&task_id)) {
-        let _ = win.hide();
+        crate::note_window::hide(&win);
     }
     let _ = app.emit("task-notes-changed", ());
     Ok(())
@@ -375,7 +374,7 @@ pub fn set_note_always_on_top(
         task_note_repo::update_always_on_top(&conn, &task_id, on)?;
     }
     if let Some(win) = app.get_webview_window(&note_label(&task_id)) {
-        let _ = win.set_always_on_top(on);
+        crate::note_window::set_always_on_top(&win, on);
     }
     let _ = app.emit("task-notes-changed", ());
     Ok(())
