@@ -40,19 +40,19 @@ fn compute_reminder_time(due_date: &str, offset: &str) -> Option<String> {
     ];
     let (&_, minutes) = presets.iter().find(|(k, _)| *k == offset)?;
 
-    let date_str = if due_date.len() > 10 {
+    let date_str = if due_date.len() >= 10 {
         &due_date[..10]
     } else {
         due_date
     };
     let date = NaiveDate::parse_from_str(date_str, "%Y-%m-%d").ok()?;
 
-    let hour: u32 = if due_date.len() > 10 {
+    let hour: u32 = if due_date.len() >= 16 {
         due_date[11..13].parse().unwrap_or(9)
     } else {
         9
     };
-    let min: u32 = if due_date.len() > 10 {
+    let min: u32 = if due_date.len() >= 16 {
         due_date[14..16].parse().unwrap_or(0)
     } else {
         0
@@ -159,8 +159,9 @@ pub fn copy_reminders(
     source_task_id: &str,
     dest_task_id: &str,
 ) -> Result<(), AppError> {
-    let mut stmt =
-        conn.prepare("SELECT offset, reminder_time FROM task_reminders WHERE task_id = ?1")?;
+    let mut stmt = conn.prepare(
+        "SELECT offset, reminder_time FROM task_reminders WHERE task_id = ?1 AND deleted_at IS NULL",
+    )?;
     let rows: Vec<(String, String)> = stmt
         .query_map(rusqlite::params![source_task_id], |row| {
             Ok((row.get(0)?, row.get(1)?))
@@ -176,6 +177,79 @@ pub fn copy_reminders(
             rusqlite::params![id, dest_task_id, offset, reminder_time, now],
         )?;
     }
+    Ok(())
+}
+
+/// 重复任务完成生成下一期时，将原任务的有效提醒按新截止时间迁移重算到新任务：
+/// - 预设 offset（0m/-5m/-30m/-1h/-1d/-1w）：保持 offset，基于 new_due 重算 reminder_time；
+/// - custom:YYYY-MM-DD HH:MM：按 new_due 与 old_due 的自然日差值平移日期，保留原时分。
+pub fn copy_reminders_for_next_occurrence(
+    conn: &Connection,
+    source_task_id: &str,
+    dest_task_id: &str,
+    old_due: &str,
+    new_due: &str,
+) -> Result<(), AppError> {
+    use chrono::{NaiveDate, NaiveDateTime};
+
+    let mut stmt = conn.prepare(
+        "SELECT offset, reminder_time FROM task_reminders WHERE task_id = ?1 AND deleted_at IS NULL",
+    )?;
+    let rows: Vec<(String, String)> = stmt
+        .query_map(rusqlite::params![source_task_id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .filter_map(|r| r.ok())
+        .collect();
+
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    let old_due_date = NaiveDate::parse_from_str(
+        if old_due.len() >= 10 { &old_due[..10] } else { old_due },
+        "%Y-%m-%d",
+    )
+    .ok();
+    let new_due_date = NaiveDate::parse_from_str(
+        if new_due.len() >= 10 { &new_due[..10] } else { new_due },
+        "%Y-%m-%d",
+    )
+    .ok();
+
+    for (offset, old_reminder_time) in rows {
+        let next_offset = if let Some(raw_time) = offset.strip_prefix("custom:") {
+            let candidate_time = if raw_time.is_empty() {
+                old_reminder_time.as_str()
+            } else {
+                raw_time
+            };
+            let shifted = match (
+                old_due_date,
+                new_due_date,
+                NaiveDateTime::parse_from_str(candidate_time, "%Y-%m-%d %H:%M").ok(),
+            ) {
+                (Some(od), Some(nd), Some(old_dt)) => {
+                    let delta = nd.signed_duration_since(od);
+                    (old_dt + delta).format("%Y-%m-%d %H:%M").to_string()
+                }
+                _ => candidate_time.to_string(),
+            };
+            format!("custom:{}", shifted)
+        } else {
+            offset
+        };
+
+        let _ = create_reminder(
+            conn,
+            CreateReminderRequest {
+                task_id: dest_task_id.to_string(),
+                offset: next_offset,
+                due_date: Some(new_due.to_string()),
+            },
+        )?;
+    }
+
     Ok(())
 }
 

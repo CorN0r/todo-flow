@@ -132,5 +132,18 @@ describe('CalendarPage', () => {
       id: 'day-t1',
       is_completed: true,
     });
+
+    // 日视图行内快录支持自然语言时间附着到当前日期 2026-12-01
+    const quickInput = screen.getByPlaceholderText(/为 12月1日 添加一条任务/);
+    fireEvent.change(quickInput, { target: { value: '下午3点 评审方案' } });
+    fireEvent.submit(quickInput.closest('form')!);
+    expect(mockCreateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: '评审方案',
+        due_date: '2026-12-01 15:00',
+        reminder: '0m',
+      }),
+      expect.any(Object),
+    );
   });
 });

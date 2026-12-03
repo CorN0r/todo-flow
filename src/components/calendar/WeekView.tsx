@@ -8,6 +8,9 @@ import { useCalendarEvents, type CalendarEvent } from '../../hooks/useCalendarEv
 import { useUIStore } from '../../stores/uiStore';
 import { useCreateTask, useUpdateTask } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
+import { submitInlineNlpTask } from '../../hooks/useTaskNlpInput';
+import { parseTaskInput } from '../../lib/nlp';
+import { NlpHighlightInput } from '../shared/NlpHighlightInput';
 import {
   startOfWeek,
   addDays,
@@ -311,32 +314,45 @@ export function WeekView({ activeTasks = [] }: WeekViewProps) {
                         e.preventDefault();
                         const trimmed = inlineTitle.trim();
                         if (trimmed) {
-                          createTask.mutate({
-                            title: trimmed,
-                            due_date: dateKey,
-                            tag_ids: tagFilterId ? [tagFilterId] : undefined,
+                          submitInlineNlpTask(createTask, trimmed, {
+                            baseDate: dateKey,
+                            existingTags: tags ?? [],
+                            defaults: {
+                              due_date: dateKey,
+                              ...(tagFilterId ? { tag_ids: [tagFilterId] } : {}),
+                            },
                           });
                         }
                         setInlineAddDate(null);
                         setInlineTitle('');
                       }}
                     >
-                      <input
-                        autoFocus
-                        value={inlineTitle}
-                        onChange={(e) => setInlineTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') {
-                            setInlineAddDate(null);
-                            setInlineTitle('');
-                          }
-                        }}
-                        onBlur={() => {
-                          if (!inlineTitle.trim()) setInlineAddDate(null);
-                        }}
-                        placeholder="回车添加..."
-                        className="w-full text-[12px] px-2 py-1 rounded-md border border-[var(--line-strong)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)]"
-                      />
+                      {(() => {
+                        const inlineNlp = inlineTitle.trim()
+                          ? parseTaskInput(inlineTitle, tags ?? [], { baseDate: dateKey })
+                          : null;
+                        return (
+                          <NlpHighlightInput
+                            autoFocus
+                            value={inlineTitle}
+                            spans={inlineNlp?.spans ?? []}
+                            unmatchedTagNames={inlineNlp?.unmatchedTagNames ?? []}
+                            onChange={(e) => setInlineTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setInlineAddDate(null);
+                                setInlineTitle('');
+                              }
+                            }}
+                            onBlur={() => {
+                              if (!inlineTitle.trim()) setInlineAddDate(null);
+                            }}
+                            placeholder="回车添加..."
+                            containerClassName="w-full rounded-md border border-[var(--line-strong)] bg-[var(--surface-elevated)] px-2 py-1"
+                            className="text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                          />
+                        );
+                      })()}
                     </form>
                   ) : (
                     <div className="px-2.5 shrink-0">

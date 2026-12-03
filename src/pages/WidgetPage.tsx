@@ -1414,7 +1414,24 @@ export function WidgetPage() {
 
   // ─── Mutations ───
   const createTaskMutation = useMutation({
-    mutationFn: (input: CreateTaskInput) => getRepositories().tasks.create(input),
+    mutationFn: async ({
+      input,
+      reminderOffset,
+    }: {
+      input: CreateTaskInput;
+      reminderOffset?: string;
+    }) => {
+      const repos = getRepositories();
+      const task = await repos.tasks.create(input);
+      if (reminderOffset && task?.id && repos.reminders?.create) {
+        await repos.reminders.create({
+          taskId: task.id,
+          offset: reminderOffset,
+          dueDate: input.due_date,
+        });
+      }
+      return task;
+    },
     onSuccess: () => {
       invalidateTasks(queryClient);
     },
@@ -1453,8 +1470,11 @@ export function WidgetPage() {
   );
 
   const handleQuickSubmit = useCallback(
-    (input: CreateTaskInput, meta: { redirectedFromOverdue: boolean }) => {
-      createTaskMutation.mutate(input);
+    (
+      input: CreateTaskInput,
+      meta: { redirectedFromOverdue: boolean; reminderOffset?: string },
+    ) => {
+      createTaskMutation.mutate({ input, reminderOffset: meta.reminderOffset });
       if (meta.redirectedFromOverdue) {
         setActiveTab('today');
         getRepositories().settings.set('widget_active_tab', 'today').catch(() => {});

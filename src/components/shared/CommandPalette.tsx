@@ -1,18 +1,23 @@
-﻿import { useState, useEffect, useRef, useMemo } from 'react';
+﻿import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   CalendarDays, CalendarRange, Settings, Sun, Moon, Monitor,
   PanelLeft, PanelLeftClose, Plus, Search, Sparkles, Flame, Lightbulb,
-  ListTodo, Target, BarChart3, Layout, LayoutGrid,
+  ListTodo, Target, BarChart3, Layout, LayoutGrid, Bell, Repeat,
 } from 'lucide-react';
 import { useUIStore } from '../../stores/uiStore';
 import { useShortcutStore } from '../../stores/shortcutStore';
 import { useCreateTask } from '../../hooks/useTasks';
+import { useTags } from '../../hooks/useTags';
 import { useTheme } from '../../hooks/useTheme';
+import { buildInlineNlpSubmission } from '../../hooks/useTaskNlpInput';
+import { getRepositories } from '../../domain/repositories/current';
 import { getShortcutDisplay } from '../../types/shortcuts';
-import { todayISO } from '../../lib/date';
+import { getReminderLabel, todayISO } from '../../lib/date';
+import { parseRecurrence } from '../../lib/recurrence';
 import { cn } from '../../lib/cn';
+import { NlpHighlightInput } from './NlpHighlightInput';
 
 interface Command {
   id: string;
@@ -23,12 +28,22 @@ interface Command {
   category: string;
 }
 
+function formatRecShort(raw: string): string {
+  const cfg = parseRecurrence(raw);
+  if (!cfg) return '重复';
+  if (cfg.type === 'daily') return cfg.interval > 1 ? `每${cfg.interval}天` : '每天';
+  if (cfg.type === 'weekly') return cfg.interval > 1 ? `每${cfg.interval}周` : '每周';
+  if (cfg.type === 'monthly') return cfg.interval > 1 ? `每${cfg.interval}个月` : '每月';
+  return cfg.interval > 1 ? `每${cfg.interval}年` : '每年';
+}
+
 export function CommandPalette() {
   const navigate = useNavigate();
   const { commandPaletteOpen, setCommandPaletteOpen, sidebarOpen, toggleSidebar, lastPlannedRange, setTaskViewMode } = useUIStore();
   const shortcutMap = useShortcutStore((s) => s.shortcutMap);
   const { setTheme } = useTheme();
   const createTask = useCreateTask();
+  const { data: tags = [] } = useTags();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,19 +96,65 @@ export function CommandPalette() {
     return commands.filter((c) => c.label.toLowerCase().includes(q) || c.category.toLowerCase().includes(q));
   }, [query, commands]);
 
-  const activeClamped = Math.min(activeIndex, Math.max(0, filtered.length - 1));
+  const nlpSubmission = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return null;
+    return buildInlineNlpSubmission(trimmed, {
+      existingTags: tags,
+      defaults: { due_date: todayISO() },
+    });
+  }, [query, tags]);
+
+  // 当有输入文本且无匹配命令，或包含 NLP 实体时，在末尾提供即时自然语言新建任务入口
+  const showQuickCreate = Boolean(
+    nlpSubmission && (filtered.length === 0 || nlpSubmission.parsed.spans.length > 0),
+  );
+
+  const runQuickCreate = useCallback(() => {
+    if (!nlpSubmission) return;
+    const { input, reminderOffset } = nlpSubmission;
+    if (reminderOffset) {
+      createTask.mutate(input, {
+        onSuccess: (created) => {
+          if (created?.id) {
+            getRepositories()
+              .reminders?.create({
+                taskId: created.id,
+                offset: reminderOffset,
+                dueDate: input.due_date,
+              })
+              .catch(() => {});
+          }
+        },
+      });
+    } else {
+      createTask.mutate(input);
+    }
+    setCommandPaletteOpen(false);
+  }, [nlpSubmission, createTask, setCommandPaletteOpen]);
+
+  const totalItems = filtered.length + (showQuickCreate ? 1 : 0);
+  const activeClamped = Math.min(activeIndex, Math.max(0, totalItems - 1));
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
+      setActiveIndex((i) => Math.min(i + 1, Math.max(0, totalItems - 1)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const cmd = filtered[activeClamped];
-      if (cmd) { cmd.action(); setCommandPaletteOpen(false); }
+      if (activeClamped < filtered.length) {
+        const cmd = filtered[activeClamped];
+        if (cmd) {
+          cmd.action();
+          setCommandPaletteOpen(false);
+        }
+      } else if (showQuickCreate) {
+        runQuickCreate();
+      }
     }
   };
 
@@ -119,16 +180,18 @@ export function CommandPalette() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-[460px] popover-surface border rounded-xl overflow-hidden"
           >
-            {/* Search input */}
+            {/* Search / NLP Quick-Create input */}
             <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--line-hairline)]">
               <Search size={15} strokeWidth={1.75} className="text-[var(--ink-tertiary)] flex-shrink-0" />
-              <input
+              <NlpHighlightInput
                 ref={inputRef}
                 value={query}
+                spans={nlpSubmission?.parsed.spans ?? []}
+                unmatchedTagNames={nlpSubmission?.parsed.unmatchedTagNames ?? []}
                 onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
                 onKeyDown={handleKeyDown}
                 placeholder="输入命令..."
-                className="flex-1 bg-transparent text-[14px] text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-tertiary)]"
+                className="text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)]"
               />
               <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-tertiary)] font-mono">esc</kbd>
             </div>
@@ -136,15 +199,16 @@ export function CommandPalette() {
             {/* Command list */}
             <div className="max-h-[320px] overflow-y-auto scroll-popover pl-1.5 pr-0.5 py-1.5">
               {filtered.length === 0 && (
-                <p className="text-[13px] text-[var(--ink-tertiary)] text-center py-8">无匹配命令</p>
+                <p className="text-[12.5px] text-[var(--ink-tertiary)] text-center py-3">无匹配命令</p>
               )}
               {filtered.map((cmd, i) => (
                 <button
                   key={cmd.id}
+                  type="button"
                   onClick={() => { cmd.action(); setCommandPaletteOpen(false); }}
                   onMouseEnter={() => setActiveIndex(i)}
                   className={cn(
-                    'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13.5px] transition-colors duration-100 text-left',
+                    'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13.5px] transition-colors duration-100 text-left cursor-pointer',
                     i === activeClamped
                       ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
@@ -161,6 +225,56 @@ export function CommandPalette() {
                   )}
                 </button>
               ))}
+
+              {showQuickCreate && nlpSubmission && (
+                <button
+                  type="button"
+                  data-testid="command-palette-quick-create"
+                  onClick={runQuickCreate}
+                  onMouseEnter={() => setActiveIndex(filtered.length)}
+                  className={cn(
+                    'w-full flex flex-col gap-1 px-2.5 py-2 rounded-lg text-left transition-colors duration-100 cursor-pointer',
+                    filtered.length > 0 && 'mt-1 border-t border-[var(--line-hairline)] pt-2.5',
+                    activeClamped === filtered.length
+                      ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)]'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+                  )}
+                >
+                  <div className="flex items-center gap-2 text-[13.5px] font-medium">
+                    <Plus size={15} strokeWidth={1.75} className="text-[var(--accent-ink)] shrink-0" />
+                    <span className="truncate">创建任务：{nlpSubmission.input.title}</span>
+                  </div>
+                  {(nlpSubmission.input.due_date ||
+                    nlpSubmission.input.recurrence ||
+                    nlpSubmission.reminderOffset ||
+                    nlpSubmission.parsed.tagNames.length > 0) && (
+                    <div className="pl-[23px] flex flex-wrap items-center gap-1 text-[11px]">
+                      {nlpSubmission.input.due_date && (
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-ink)] tabular-nums">
+                          {nlpSubmission.input.due_date}
+                        </span>
+                      )}
+                      {nlpSubmission.reminderOffset && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-secondary)]">
+                          <Bell size={10} />
+                          {getReminderLabel(nlpSubmission.reminderOffset)}
+                        </span>
+                      )}
+                      {nlpSubmission.input.recurrence && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-secondary)]">
+                          <Repeat size={10} />
+                          {formatRecShort(nlpSubmission.input.recurrence)}
+                        </span>
+                      )}
+                      {nlpSubmission.parsed.tagNames.map((name) => (
+                        <span key={name} className="px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] text-[var(--ink-secondary)]">
+                          #{name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* Footer */}

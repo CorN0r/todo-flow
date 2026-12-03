@@ -8,6 +8,7 @@ const {
   mockSettings,
   mockTasksList,
   mockCreateTask,
+  mockCreateReminder,
   mockUpdateTask,
   mockOpenTaskNote,
   mockShowMain,
@@ -46,6 +47,7 @@ const {
     mockSettings: new Map<string, string>(),
     mockTasksList: vi.fn(),
     mockCreateTask: vi.fn(),
+    mockCreateReminder: vi.fn().mockResolvedValue({ id: 'rem-1' }),
     mockUpdateTask: vi.fn(),
     mockOpenTaskNote: vi.fn().mockResolvedValue(undefined),
     mockShowMain: vi.fn().mockResolvedValue(undefined),
@@ -99,6 +101,9 @@ vi.mock('../../domain/repositories/current', () => ({
       list: mockTasksList,
       create: mockCreateTask,
       update: mockUpdateTask,
+    },
+    reminders: {
+      create: mockCreateReminder,
     },
     tags: {
       list: mockTagsList,
@@ -265,6 +270,13 @@ describe('WidgetPage 黄金三态与精工展开面板', () => {
           title: '发周报',
           priority: 2,
           tag_ids: ['tag-work'],
+          reminder: '0m',
+        }),
+      );
+      expect(mockCreateReminder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taskId: 'new-1',
+          offset: '0m',
         }),
       );
     });
@@ -473,4 +485,5 @@ describe('WidgetPage 黄金三态与精工展开面板', () => {
     const foldedEar = await screen.findByTestId('widget-drawer-ear', {}, { timeout: 1500 });
     expect(foldedEar).toBeInTheDocument();
   });
+
 });

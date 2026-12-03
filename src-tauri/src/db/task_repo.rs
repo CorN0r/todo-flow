@@ -33,6 +33,9 @@ fn parse_due_date_only(due: &str) -> &str {
 }
 
 fn compute_next_due(current_due: &str, rec_type: &str, interval: i64) -> Option<String> {
+    if interval <= 0 {
+        return None;
+    }
     let date = NaiveDate::parse_from_str(parse_due_date_only(current_due), "%Y-%m-%d").ok()?;
     let next = match rec_type {
         "daily" => date.checked_add_days(Days::new(interval as u64))?,
@@ -40,11 +43,28 @@ fn compute_next_due(current_due: &str, rec_type: &str, interval: i64) -> Option<
         "monthly" => date.checked_add_months(Months::new(interval as u32))?,
         "yearly" => {
             let year = date.year() + interval as i32;
-            NaiveDate::from_ymd_opt(year, date.month(), date.day())?
+            NaiveDate::from_ymd_opt(year, date.month(), date.day()).or_else(|| {
+                if date.month() == 2 && date.day() == 29 {
+                    NaiveDate::from_ymd_opt(year, 2, 28)
+                } else {
+                    None
+                }
+            })?
         }
         _ => return None,
     };
-    Some(next.format("%Y-%m-%d").to_string())
+    let next_date_str = next.format("%Y-%m-%d").to_string();
+    // 保留原截止日期中的具体时刻（如 "09:00"）
+    let time_part = if current_due.len() > 10 {
+        current_due[10..].trim()
+    } else {
+        ""
+    };
+    if !time_part.is_empty() {
+        Some(format!("{} {}", next_date_str, time_part))
+    } else {
+        Some(next_date_str)
+    }
 }
 
 fn advance_reminder_time(old_due: &str, old_reminder: &str, new_due: &str) -> Option<String> {
@@ -52,15 +72,8 @@ fn advance_reminder_time(old_due: &str, old_reminder: &str, new_due: &str) -> Op
     let old_due_date = NaiveDate::parse_from_str(parse_due_date_only(old_due), "%Y-%m-%d").ok()?;
     let old_rem_dt = NaiveDateTime::parse_from_str(old_reminder, "%Y-%m-%d %H:%M").ok()?;
     let new_due_date = NaiveDate::parse_from_str(parse_due_date_only(new_due), "%Y-%m-%d").ok()?;
-    let old_rem_date = old_rem_dt.date();
-    let offset = old_rem_date.signed_duration_since(old_due_date);
-    let new_rem_date = new_due_date.checked_add_days(Days::new(offset.num_days().max(0) as u64))?;
-    let new_rem_time = old_rem_dt.time();
-    Some(format!(
-        "{} {}",
-        new_rem_date.format("%Y-%m-%d"),
-        new_rem_time.format("%H:%M")
-    ))
+    let delta = new_due_date.signed_duration_since(old_due_date);
+    Some((old_rem_dt + delta).format("%Y-%m-%d %H:%M").to_string())
 }
 
 fn row_to_task(row: &rusqlite::Row) -> rusqlite::Result<Task> {
@@ -412,21 +425,29 @@ pub fn update(conn: &Connection, id: &str, req: UpdateTaskRequest) -> Result<Tas
                             }
                             _ => reminder.clone(),
                         };
-                        let _ = create(
+                        if let Ok(next_task) = create(
                             &tx,
                             CreateTaskRequest {
                                 title: title.clone(),
                                 description: Some(description.clone()),
                                 tag_ids: Some(tag_ids.clone()),
                                 parent_task_id: existing_parent_task_id.clone(),
-                                due_date: Some(next_due),
+                                due_date: Some(next_due.clone()),
                                 priority: Some(priority),
                                 reminder: next_reminder,
                                 recurrence: Some(rec.clone()),
                                 my_day_date: None,
                                 source: None,
                             },
-                        );
+                        ) {
+                            let _ = reminder_repo::copy_reminders_for_next_occurrence(
+                                &tx,
+                                id,
+                                &next_task.id,
+                                current_due,
+                                &next_due,
+                            );
+                        }
                     }
                 }
             }
@@ -1337,4 +1358,94 @@ mod tests {
         let detail = get_detail(&conn, &task.id).unwrap().unwrap();
         assert!(detail.completed_at.is_some());
     }
+
+    #[test]
+    fn recurring_completion_preserves_time_and_advances_task_reminders() {
+        use crate::models::task_reminder::CreateReminderRequest;
+
+        let conn = setup();
+        let mut req = create_req("每天早上9点吃药", None);
+        req.due_date = Some("2026-12-03 09:00".to_string());
+        req.recurrence = Some(r#"{"type":"daily","interval":1}"#.to_string());
+        let first = create(&conn, req).unwrap();
+
+        // 挂载三条提醒：到点 0m、提前 30m、以及自定义提前 15 分钟
+        reminder_repo::create_reminder(
+            &conn,
+            CreateReminderRequest {
+                task_id: first.id.clone(),
+                offset: "0m".to_string(),
+                due_date: first.due_date.clone(),
+            },
+        )
+        .unwrap();
+        reminder_repo::create_reminder(
+            &conn,
+            CreateReminderRequest {
+                task_id: first.id.clone(),
+                offset: "-30m".to_string(),
+                due_date: first.due_date.clone(),
+            },
+        )
+        .unwrap();
+        reminder_repo::create_reminder(
+            &conn,
+            CreateReminderRequest {
+                task_id: first.id.clone(),
+                offset: "custom:2026-12-03 08:45".to_string(),
+                due_date: first.due_date.clone(),
+            },
+        )
+        .unwrap();
+
+        // 勾选完成第一期任务
+        update(
+            &conn,
+            &first.id,
+            UpdateTaskRequest {
+                is_completed: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        // 应生成下一期任务且保留 09:00 时刻
+        let all = get_all(&conn, TaskFilter::default()).unwrap();
+        let next = all
+            .iter()
+            .find(|t| t.id != first.id && !t.is_completed)
+            .expect("应生成下一期未完成任务");
+        assert_eq!(next.due_date.as_deref(), Some("2026-12-04 09:00"));
+        assert_eq!(
+            next.recurrence.as_deref(),
+            Some(r#"{"type":"daily","interval":1}"#)
+        );
+
+        // 下一期任务的 task_reminders 应全部按新截止时间重算且未触发
+        let next_rems = reminder_repo::get_reminders_for_task(&conn, &next.id).unwrap();
+        assert_eq!(next_rems.len(), 3);
+        let times: Vec<&str> = next_rems.iter().map(|r| r.reminder_time.as_str()).collect();
+        assert_eq!(
+            times,
+            vec!["2026-12-04 08:30", "2026-12-04 08:45", "2026-12-04 09:00"]
+        );
+        assert!(next_rems.iter().all(|r| !r.reminded));
+    }
+
+    #[test]
+    fn compute_next_due_preserves_time_and_handles_leap_year() {
+        assert_eq!(
+            compute_next_due("2026-12-04 17:00", "weekly", 1).as_deref(),
+            Some("2026-12-11 17:00")
+        );
+        assert_eq!(
+            compute_next_due("2028-02-29 10:30", "yearly", 1).as_deref(),
+            Some("2029-02-28 10:30")
+        );
+        assert_eq!(
+            compute_next_due("2026-12-03", "daily", 3).as_deref(),
+            Some("2026-12-06")
+        );
+    }
+
 }

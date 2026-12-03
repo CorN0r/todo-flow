@@ -25,6 +25,9 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { useCreateTask, useReorderTasks, useUpdateTask } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
+import { submitInlineNlpTask } from '../../hooks/useTaskNlpInput';
+import { parseTaskInput } from '../../lib/nlp';
+import { NlpHighlightInput } from '../shared/NlpHighlightInput';
 import { useUIStore, type KanbanGroupBy } from '../../stores/uiStore';
 import { BoardTaskCard, type BoardQuickMoveTarget } from './BoardTaskCard';
 import { sortTasks } from '../../lib/sortTasks';
@@ -508,19 +511,27 @@ function KanbanAccordionColumn({
             <div className="p-2.5 pt-0 shrink-0">
               {isAddingThisCol ? (
                 <div className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--line-strong)] p-2 space-y-2 shadow-[var(--card-shadow)]">
-                  <input
-                    type="text"
-                    autoFocus
-                    value={newTitle}
-                    onChange={(e) => onNewTitleChange(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') { e.preventDefault(); onSubmitAdd(column); }
-                      if (e.key === 'Escape') { e.preventDefault(); onCancelAdd(); }
-                    }}
-                    placeholder="输入任务标题，回车创建..."
-                    aria-label={`在${column.label}添加任务`}
-                    className="w-full bg-transparent text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none"
-                  />
+                  {(() => {
+                    const inlineNlp = newTitle.trim() ? parseTaskInput(newTitle) : null;
+                    return (
+                      <NlpHighlightInput
+                        type="text"
+                        autoFocus
+                        value={newTitle}
+                        spans={inlineNlp?.spans ?? []}
+                        onChange={(e) => onNewTitleChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                          if (e.key === 'Enter') { e.preventDefault(); onSubmitAdd(column); }
+                          if (e.key === 'Escape') { e.preventDefault(); onCancelAdd(); }
+                        }}
+                        placeholder="输入任务标题，回车创建..."
+                        aria-label={`在${column.label}添加任务`}
+                        containerClassName="w-full"
+                        className="text-[13px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                      />
+                    );
+                  })()}
                   <div className="flex items-center justify-end gap-1.5">
                     <button
                       type="button"
@@ -1110,34 +1121,37 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
       return;
     }
 
-    const input: CreateTaskInput = {
+    const defaults: Partial<CreateTaskInput> = {
       ...createDefaults,
-      title,
     };
 
     if (groupBy === 'date') {
-      if (col.id === 'd_today') input.due_date = todayISO();
-      else if (col.id === 'd_week') input.due_date = format(addDays(new Date(), 1), 'yyyy-MM-dd');
-      else if (col.id === 'd_later') input.due_date = format(addDays(new Date(), 7), 'yyyy-MM-dd');
-      else if (col.id === 'd_none') input.due_date = undefined;
+      if (col.id === 'd_today') defaults.due_date = todayISO();
+      else if (col.id === 'd_week') defaults.due_date = format(addDays(new Date(), 1), 'yyyy-MM-dd');
+      else if (col.id === 'd_later') defaults.due_date = format(addDays(new Date(), 7), 'yyyy-MM-dd');
+      else if (col.id === 'd_none') delete defaults.due_date;
     } else if (groupBy === 'priority') {
       const priority = parseInt(col.id.replace('p', ''), 10);
-      if (!Number.isNaN(priority)) input.priority = priority;
+      if (!Number.isNaN(priority)) defaults.priority = priority;
     } else if (groupBy === 'tag') {
       if (col.id === 'untagged') {
-        input.tag_ids = [];
+        defaults.tag_ids = [];
       } else if (col.id.startsWith('tag_')) {
         const colTagId = col.id.slice(4);
         const baseTags = createDefaults?.tag_ids || [];
-        input.tag_ids = baseTags.includes(colTagId) ? baseTags : [...baseTags, colTagId];
+        defaults.tag_ids = baseTags.includes(colTagId) ? baseTags : [...baseTags, colTagId];
       }
     }
 
-    createTask.mutate(input);
+    submitInlineNlpTask(createTask, title, {
+      baseDate: defaults.due_date,
+      existingTags: tags ?? [],
+      defaults,
+    });
     setActiveColByGroup((prev) => ({ ...prev, [groupBy]: col.id }));
     setAddingColId(null);
     setNewTitle('');
-  }, [createDefaults, createTask, groupBy, newTitle]);
+  }, [createDefaults, createTask, groupBy, newTitle, tags]);
 
   return (
     <div className="h-full flex flex-col">

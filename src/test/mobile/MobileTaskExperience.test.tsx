@@ -87,6 +87,25 @@ describe('Mobile task experience', () => {
     expect(screen.getByText('提醒')).toBeInTheDocument();
   });
 
+  it('parses natural language date, time, recurrence, tag, and reminder in mobile quick-add', async () => {
+    const user = userEvent.setup();
+    const { state } = renderMobile();
+
+    await user.click(screen.getByLabelText('新增任务'));
+    await user.type(screen.getByPlaceholderText('写下要做的事'), '每天早上9点吃药 #Work');
+    expect(screen.getByTestId('mobile-nlp-bar')).toBeInTheDocument();
+    await user.click(screen.getByText('创建任务'));
+
+    await waitFor(() => {
+      const created = state.tasks.find((t) => t.title === '吃药');
+      expect(created).toBeDefined();
+      expect(created?.due_date).toMatch(/^\d{4}-\d{2}-\d{2} 09:00$/);
+      expect(created?.recurrence).toBe('{"type":"daily","interval":1}');
+      expect(created?.tag_ids).toContain(tag.id);
+    });
+    expect(state.reminders.some((r) => r.offset === '0m')).toBe(true);
+  });
+
   it('toggles completion immediately from the mobile task card', async () => {
     const user = userEvent.setup();
     renderMobile('/mobile/today', [

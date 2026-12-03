@@ -337,6 +337,22 @@ describe('KanbanBoard（绘卷式风琴看板）', () => {
       priority: 3,
     });
 
+    // 看板行内新建支持自然语言日期、时刻与提醒
+    fireEvent.click(within(p3Col).getByRole('button', { name: '添加任务' }));
+    const nlpInput = within(p3Col).getByRole('textbox', { name: '在高添加任务' });
+    fireEvent.change(nlpInput, { target: { value: '明天下午3点 评审方案' } });
+    fireEvent.keyDown(nlpInput, { key: 'Enter' });
+    expect(mockCreateMutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        tag_ids: ['t1'],
+        title: '评审方案',
+        priority: 3,
+        due_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2} 15:00$/),
+        reminder: '0m',
+      }),
+      expect.any(Object),
+    );
+
     // 点「最高」书脊可切换展开空列
     clickSpine('p4');
     expect(expandedCol('p4')).toBeInTheDocument();

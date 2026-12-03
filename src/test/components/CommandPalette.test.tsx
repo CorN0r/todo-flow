@@ -22,8 +22,10 @@ vi.mock('../../hooks/useTheme', () => ({
   useTheme: () => ({ theme: 'system', setTheme: vi.fn(), resolvedTheme: 'light' }),
 }));
 
+const mockCreateTask = vi.fn();
+
 vi.mock('../../hooks/useTasks', () => ({
-  useCreateTask: () => ({ mutate: vi.fn() }),
+  useCreateTask: () => ({ mutate: mockCreateTask }),
 }));
 
 // 记录导航落点的壳子
@@ -45,6 +47,7 @@ const DESTINATIONS = ['全部任务', '我的一天', '计划', '日历', '习�
 
 describe('CommandPalette', () => {
   beforeEach(() => {
+    mockCreateTask.mockReset();
     useUIStore.setState({ commandPaletteOpen: true, sidebarOpen: true, lastPlannedRange: 'this-week', taskViewMode: 'list' });
   });
 
@@ -103,5 +106,25 @@ describe('CommandPalette', () => {
     expect(screen.getByText('浅色主题')).toBeInTheDocument();
     expect(screen.getByText('深色主题')).toBeInTheDocument();
     expect(screen.getByText('系统主题')).toBeInTheDocument();
+  });
+
+  it('支持在命令面板中直接输入自然语言快速新建任务', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Harness />);
+    const input = screen.getByPlaceholderText('输入命令...');
+    await user.type(input, '明天下午3点 评审方案');
+
+    const quickRow = screen.getByTestId('command-palette-quick-create');
+    expect(quickRow).toHaveTextContent('创建任务：评审方案');
+    await user.keyboard('{Enter}');
+
+    expect(mockCreateTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: '评审方案',
+        due_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2} 15:00$/),
+        reminder: '0m',
+      }),
+      expect.any(Object),
+    );
   });
 });

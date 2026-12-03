@@ -16,6 +16,10 @@ import { toast } from 'sonner';
 import type { Task } from '../../types/task';
 import { TaskCard } from './TaskCard';
 import { useCreateTask, useUpdateTask } from '../../hooks/useTasks';
+import { useTags } from '../../hooks/useTags';
+import { submitInlineNlpTask } from '../../hooks/useTaskNlpInput';
+import { parseTaskInput } from '../../lib/nlp';
+import { NlpHighlightInput } from '../shared/NlpHighlightInput';
 import {
   addDays,
   diffCalendarDays,
@@ -248,16 +252,25 @@ function DroppableAgendaSection({
             onSubmitInline();
           }}
         >
-          <input
-            autoFocus
-            value={inlineTitle}
-            onChange={(e) => onInlineTitleChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') onToggleInline();
-            }}
-            placeholder={`添加至 ${formatDayHeading(dateKey, today)}，回车确认...`}
-            className="flex-1 text-[12.5px] px-2.5 py-1.5 rounded-lg border border-[var(--line-strong)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)]"
-          />
+          {(() => {
+            const inlineNlp = inlineTitle.trim()
+              ? parseTaskInput(inlineTitle, [], { baseDate: dateKey })
+              : null;
+            return (
+              <NlpHighlightInput
+                autoFocus
+                value={inlineTitle}
+                spans={inlineNlp?.spans ?? []}
+                onChange={(e) => onInlineTitleChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') onToggleInline();
+                }}
+                placeholder={`添加至 ${formatDayHeading(dateKey, today)}（支持 下午3点 #标签），回车确认...`}
+                containerClassName="rounded-lg border border-[var(--line-strong)] bg-[var(--surface-elevated)] px-2.5 py-1.5"
+                className="text-[12.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+              />
+            );
+          })()}
           <button
             type="submit"
             className="px-2.5 py-1.5 rounded-lg text-[12px] font-medium bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] cursor-pointer"
@@ -309,6 +322,7 @@ export function PlannedWorkspace({
 }: PlannedWorkspaceProps) {
   const updateTask = useUpdateTask();
   const createTask = useCreateTask();
+  const { data: tags = [] } = useTags();
   const [overdueExpandedOverride, setOverdueExpandedOverride] = useState<boolean | null>(null);
   const [activeDrag, setActiveDrag] = useState<{ id: string; title: string } | null>(null);
   const [inlineAddDate, setInlineAddDate] = useState<string | null>(null);
@@ -418,7 +432,11 @@ export function PlannedWorkspace({
   const handleSubmitInline = (dateKey: string) => {
     const trimmed = inlineTitle.trim();
     if (trimmed) {
-      createTask.mutate({ title: trimmed, due_date: dateKey });
+      submitInlineNlpTask(createTask, trimmed, {
+        baseDate: dateKey,
+        existingTags: tags,
+        defaults: { due_date: dateKey },
+      });
     }
     setInlineAddDate(null);
     setInlineTitle('');

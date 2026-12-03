@@ -13,11 +13,12 @@ const frequencies: { value: RecurrenceConfig['type']; label: string }[] = [
   { value: 'yearly', label: '年' },
 ];
 
-export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
+export function RecurrencePicker({ value, onChange, startOpen, iconOnly, triggerClassName }: {
   value: string;
   onChange: (val: string) => void;
   startOpen?: boolean;
   iconOnly?: boolean | 'label';
+  triggerClassName?: string;
 }) {
   useTranslation();
   const config = parseRecurrence(value);
@@ -90,9 +91,10 @@ export function RecurrencePicker({ value, onChange, startOpen, iconOnly }: {
           className={cn(
             'group/chip inline-flex items-center gap-1.5 text-[12px] px-2 rounded-md font-medium bg-[var(--surface-recessed)] text-[var(--ink-primary)] cursor-pointer transition-colors hover:bg-[var(--surface-active)]',
             iconOnly === 'label' ? 'py-1' : 'py-0.5',
+            triggerClassName,
           )}
         >
-          <Repeat size={12} strokeWidth={1.75} className="text-[var(--ink-secondary)]" />
+          <Repeat size={12} strokeWidth={1.75} className="opacity-80" />
           <span className="truncate max-w-[80px]">{recLabel}</span>
           <span role="button" tabIndex={0}
             aria-label="清除重复"

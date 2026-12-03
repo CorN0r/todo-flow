@@ -8,6 +8,9 @@ import { useCalendarEvents, type CalendarEvent } from '../../hooks/useCalendarEv
 import { useUIStore } from '../../stores/uiStore';
 import { useCreateTask, useUpdateTask } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
+import { submitInlineNlpTask } from '../../hooks/useTaskNlpInput';
+import { parseTaskInput } from '../../lib/nlp';
+import { NlpHighlightInput } from '../shared/NlpHighlightInput';
 import { getHolidayName } from '../../lib/holidays';
 import { hexToRgba } from '../../lib/priority';
 import { buildTagMap } from '../../lib/tagTree';
@@ -262,10 +265,13 @@ export function MonthView({ activeTasks = [] }: MonthViewProps) {
       clear();
       return;
     }
-    createTask.mutate({
-      title: trimmed,
-      due_date: dateKey,
-      tag_ids: tagFilterId ? [tagFilterId] : undefined,
+    submitInlineNlpTask(createTask, trimmed, {
+      baseDate: dateKey,
+      existingTags: tags ?? [],
+      defaults: {
+        due_date: dateKey,
+        ...(tagFilterId ? { tag_ids: [tagFilterId] } : {}),
+      },
     });
     clear();
   };
@@ -418,22 +424,32 @@ export function MonthView({ activeTasks = [] }: MonthViewProps) {
                             });
                           }}
                         >
-                          <input
-                            autoFocus
-                            value={inlineTitle}
-                            onChange={(e) => setInlineTitle(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') {
-                                setInlineAddDate(null);
-                                setInlineTitle('');
-                              }
-                            }}
-                            onBlur={() => {
-                              if (!inlineTitle.trim()) setInlineAddDate(null);
-                            }}
-                            placeholder="回车添加..."
-                            className="w-full text-[11.5px] px-1.5 py-0.5 rounded border border-[var(--line-strong)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] outline-none placeholder:text-[var(--ink-muted)]"
-                          />
+                          {(() => {
+                            const inlineNlp = inlineTitle.trim()
+                              ? parseTaskInput(inlineTitle, tags ?? [], { baseDate: dateKey })
+                              : null;
+                            return (
+                              <NlpHighlightInput
+                                autoFocus
+                                value={inlineTitle}
+                                spans={inlineNlp?.spans ?? []}
+                                unmatchedTagNames={inlineNlp?.unmatchedTagNames ?? []}
+                                onChange={(e) => setInlineTitle(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Escape') {
+                                    setInlineAddDate(null);
+                                    setInlineTitle('');
+                                  }
+                                }}
+                                onBlur={() => {
+                                  if (!inlineTitle.trim()) setInlineAddDate(null);
+                                }}
+                                placeholder="回车添加..."
+                                containerClassName="w-full rounded border border-[var(--line-strong)] bg-[var(--surface-elevated)] px-1.5 py-0.5"
+                                className="text-[11.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                              />
+                            );
+                          })()}
                         </form>
                       )}
 
@@ -629,12 +645,22 @@ export function MonthView({ activeTasks = [] }: MonthViewProps) {
                 });
               }}
             >
-              <input
-                value={popoverAddTitle}
-                onChange={(e) => setPopoverAddTitle(e.target.value)}
-                placeholder="在这一天快速添加..."
-                className="flex-1 text-[12px] px-2 py-1 rounded-md border border-[var(--line-subtle)] bg-[var(--surface-recessed)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] placeholder:text-[var(--ink-muted)]"
-              />
+              {(() => {
+                const popNlp = popoverAddTitle.trim()
+                  ? parseTaskInput(popoverAddTitle, tags ?? [], { baseDate: overflowPopover.dateKey })
+                  : null;
+                return (
+                  <NlpHighlightInput
+                    value={popoverAddTitle}
+                    spans={popNlp?.spans ?? []}
+                    unmatchedTagNames={popNlp?.unmatchedTagNames ?? []}
+                    onChange={(e) => setPopoverAddTitle(e.target.value)}
+                    placeholder="在这一天快速添加..."
+                    containerClassName="rounded-md border border-[var(--line-subtle)] bg-[var(--surface-recessed)] px-2 py-1 focus-within:border-[var(--line-strong)]"
+                    className="text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+                  />
+                );
+              })()}
               <button
                 type="submit"
                 className="px-2.5 py-1 rounded-md text-[11.5px] font-medium bg-[var(--action-primary)] text-[var(--action-primary-ink)] hover:bg-[var(--action-primary-hover)] cursor-pointer"

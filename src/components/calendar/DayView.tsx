@@ -24,6 +24,9 @@ import {
   useUpdateTask,
 } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
+import { submitInlineNlpTask } from '../../hooks/useTaskNlpInput';
+import { parseTaskInput } from '../../lib/nlp';
+import { NlpHighlightInput } from '../shared/NlpHighlightInput';
 import {
   addDays,
   format,
@@ -354,6 +357,10 @@ export function DayView({ activeTasks = [] }: DayViewProps) {
   );
 
   const dateKey = format(currentDate, 'yyyy-MM-dd');
+  const quickNlp = useMemo(
+    () => (quickTitle.trim() ? parseTaskInput(quickTitle, tags ?? [], { baseDate: dateKey }) : null),
+    [quickTitle, tags, dateKey],
+  );
   const dayEvents = eventsByDate[dateKey] || [];
   const dayGhosts = ghostsByDate[dateKey] || [];
   const isTodayDate = isToday(currentDate);
@@ -452,21 +459,26 @@ export function DayView({ activeTasks = [] }: DayViewProps) {
               e.preventDefault();
               const trimmed = quickTitle.trim();
               if (!trimmed) return;
-              createTask.mutate({
-                title: trimmed,
-                due_date: dateKey,
-                tag_ids: tagFilterId ? [tagFilterId] : undefined,
+              submitInlineNlpTask(createTask, trimmed, {
+                baseDate: dateKey,
+                existingTags: tags ?? [],
+                defaults: {
+                  due_date: dateKey,
+                  ...(tagFilterId ? { tag_ids: [tagFilterId] } : {}),
+                },
               });
               setQuickTitle('');
             }}
             className="flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-elevated)] focus-within:border-[var(--line-strong)] transition-colors"
           >
             <Plus size={14} className="text-[var(--ink-tertiary)] shrink-0" />
-            <input
+            <NlpHighlightInput
               value={quickTitle}
+              spans={quickNlp?.spans ?? []}
+              unmatchedTagNames={quickNlp?.unmatchedTagNames ?? []}
               onChange={(e) => setQuickTitle(e.target.value)}
-              placeholder={`为 ${currentDate.getMonth() + 1}月${currentDate.getDate()}日 添加一条任务，回车确认...`}
-              className="flex-1 bg-transparent outline-none text-[13.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+              placeholder={`为 ${currentDate.getMonth() + 1}月${currentDate.getDate()}日 添加一条任务（支持 下午3点 #标签），回车确认...`}
+              className="text-[13.5px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
             />
             {quickTitle.trim() && (
               <button

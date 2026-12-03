@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, CalendarDays, Flag, Plus, Sun } from 'lucide-react';
+import { Bell, CalendarDays, Flag, Plus, Repeat, Sparkles, Sun, X } from 'lucide-react';
 import { useCreateTask, useCreateTaskReminder } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
+import { useTaskNlpInput } from '../../hooks/useTaskNlpInput';
+import { NlpHighlightInput } from '../../components/shared/NlpHighlightInput';
+import { addDays, format, getReminderLabel, todayISO } from '../../lib/date';
+import { parseRecurrence } from '../../lib/recurrence';
 import { MobileBottomSheet, MobileChip, MobileSyncBadge } from './MobilePrimitives';
 
 type DueChoice = 'none' | 'today' | 'tomorrow';
-type ReminderChoice = '' | 'at_due_time' | '5m' | '1h' | '1d';
 
 const priorityOptions = [
   { value: 0, label: '无' },
@@ -15,26 +18,41 @@ const priorityOptions = [
   { value: 4, label: '紧急' },
 ];
 
-const reminderOptions: { value: ReminderChoice; label: string }[] = [
+const reminderOptions: { value: string; label: string }[] = [
   { value: '', label: '无提醒' },
-  { value: 'at_due_time', label: '到期时' },
-  { value: '5m', label: '提前 5 分钟' },
-  { value: '1h', label: '提前 1 小时' },
-  { value: '1d', label: '提前 1 天' },
+  { value: '0m', label: '到期时' },
+  { value: '-5m', label: '提前 5 分钟' },
+  { value: '-30m', label: '提前 30 分钟' },
+  { value: '-1h', label: '提前 1 小时' },
+  { value: '-1d', label: '提前 1 天' },
 ];
 
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function tomorrowISO() {
-  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+function tomorrowLocalISO() {
+  return format(addDays(new Date(), 1), 'yyyy-MM-dd');
 }
 
 function dueChoiceToDate(choice: DueChoice) {
   if (choice === 'today') return todayISO();
-  if (choice === 'tomorrow') return tomorrowISO();
-  return undefined;
+  if (choice === 'tomorrow') return tomorrowLocalISO();
+  return '';
+}
+
+function formatDueChipLabel(value: string): string {
+  if (!value) return '';
+  const [, mStr, dStr] = value.slice(0, 10).split('-');
+  const m = parseInt(mStr, 10);
+  const d = parseInt(dStr, 10);
+  const timePart = value.length > 10 ? ` ${value.slice(11, 16)}` : '';
+  return `${m}月${d}日${timePart}`;
+}
+
+function formatRecurrenceChipLabel(raw: string): string {
+  const cfg = parseRecurrence(raw);
+  if (!cfg) return '';
+  if (cfg.type === 'daily') return cfg.interval > 1 ? `每${cfg.interval}天` : '每天';
+  if (cfg.type === 'weekly') return cfg.interval > 1 ? `每${cfg.interval}周` : '每周';
+  if (cfg.type === 'monthly') return cfg.interval > 1 ? `每${cfg.interval}个月` : '每月';
+  return cfg.interval > 1 ? `每${cfg.interval}年` : '每年';
 }
 
 export function MobileQuickAddSheet({
@@ -48,48 +66,78 @@ export function MobileQuickAddSheet({
   defaultDue?: DueChoice;
   defaultMyDay?: boolean;
 }) {
-  const [title, setTitle] = useState('');
-  const [due, setDue] = useState<DueChoice>(defaultDue);
   const [myDay, setMyDay] = useState(defaultMyDay);
-  const [priority, setPriority] = useState(0);
-  const [tagIds, setTagIds] = useState<string[]>([]);
-  const [reminder, setReminder] = useState<ReminderChoice>('');
   const inputRef = useRef<HTMLInputElement>(null);
   const createTask = useCreateTask();
   const createReminder = useCreateTaskReminder();
   const { data: tags = [] } = useTags();
+
+  const today = todayISO();
+  const tomorrow = tomorrowLocalISO();
+  const defaultDueDate = dueChoiceToDate(defaultDue);
+
+  const {
+    title,
+    setTitle,
+    nlp,
+    effectiveTitle,
+    effectiveDueDate,
+    effectivePriority,
+    effectiveRecurrence,
+    effectiveReminder,
+    canPersistReminder,
+    effectiveTagIds,
+    setManualDueDate,
+    setManualPriority,
+    setManualRecurrence,
+    setManualReminder,
+    setManualTagIds,
+    suppressSpan,
+    reset: resetNlp,
+  } = useTaskNlpInput({
+    contextDueDate: defaultDueDate,
+    baseDate: defaultDueDate || undefined,
+    tags,
+  });
 
   useEffect(() => {
     if (!open) return;
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
 
-  const selectedTags = useMemo(() => tags.filter((tag) => tagIds.includes(tag.id)), [tagIds, tags]);
-  const dueDate = dueChoiceToDate(due);
-  const canSubmit = title.trim().length > 0 && !createTask.isPending;
+  const selectedTags = useMemo(
+    () => tags.filter((tag) => effectiveTagIds.includes(tag.id)),
+    [effectiveTagIds, tags],
+  );
+  const canSubmit = effectiveTitle.trim().length > 0 && !createTask.isPending;
+
+  const isCustomNlpDate =
+    !!effectiveDueDate && effectiveDueDate !== today && effectiveDueDate !== tomorrow;
+  const isCustomReminder =
+    !!effectiveReminder && !reminderOptions.some((o) => o.value === effectiveReminder);
+  const recurrenceLabel = formatRecurrenceChipLabel(effectiveRecurrence);
 
   const reset = () => {
-    setTitle('');
-    setPriority(0);
-    setTagIds([]);
-    setReminder('');
-    setDue(defaultDue);
+    resetNlp();
     setMyDay(defaultMyDay);
   };
 
   const submit = async () => {
-    const finalTitle = title.trim();
+    const finalTitle = effectiveTitle.trim();
     if (!finalTitle) return;
+    const finalDue = effectiveDueDate || undefined;
+    const finalReminder = canPersistReminder ? effectiveReminder : undefined;
     const task = await createTask.mutateAsync({
       title: finalTitle,
-      due_date: dueDate,
+      due_date: finalDue,
       my_day_date: myDay ? todayISO() : null,
-      priority: priority > 0 ? priority : undefined,
-      tag_ids: tagIds.length > 0 ? tagIds : undefined,
-      reminder: reminder || undefined,
+      priority: effectivePriority > 0 ? effectivePriority : undefined,
+      recurrence: effectiveRecurrence || undefined,
+      tag_ids: effectiveTagIds.length > 0 ? effectiveTagIds : undefined,
+      reminder: finalReminder,
     });
-    if (reminder && task.id) {
-      createReminder.mutate({ taskId: task.id, offset: reminder, dueDate });
+    if (finalReminder && task.id) {
+      createReminder.mutate({ taskId: task.id, offset: finalReminder, dueDate: finalDue });
     }
     reset();
     onClose();
@@ -109,34 +157,75 @@ export function MobileQuickAddSheet({
           <span className="mb-2 block text-[var(--mobile-font-caption)] font-medium text-[var(--mobile-color-text-muted)]">
             标题
           </span>
-          <input
+          <NlpHighlightInput
             ref={inputRef}
             value={title}
+            spans={nlp.spans}
+            unmatchedTagNames={nlp.unmatchedTagNames}
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
               if (event.key === 'Enter') {
                 event.preventDefault();
                 submit();
               }
             }}
             placeholder="写下要做的事"
-            className="min-h-12 w-full rounded-[var(--mobile-radius-md)] border border-[var(--mobile-color-border)] bg-[var(--mobile-color-surface)] px-4 text-[var(--mobile-font-body)] text-[var(--mobile-color-text)] outline-none focus:border-[var(--mobile-color-primary)]"
+            containerClassName="min-h-12 w-full rounded-[var(--mobile-radius-md)] border border-[var(--mobile-color-border)] bg-[var(--mobile-color-surface)] px-4 focus-within:border-[var(--mobile-color-primary)]"
+            className="min-h-12 text-[var(--mobile-font-body)] text-[var(--mobile-color-text)]"
+            mirrorTextClassName="text-[var(--mobile-color-text)]"
           />
         </label>
+
+        {nlp.spans.length > 0 && (
+          <div data-testid="mobile-nlp-bar" className="flex flex-wrap items-center gap-1.5 text-[12px]">
+            <span className="inline-flex items-center gap-1 text-[var(--mobile-color-text-muted)]">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--mobile-color-primary)]" />
+              已识别
+            </span>
+            {nlp.spans.map((sp) => (
+              <button
+                key={`${sp.key}-${sp.start}`}
+                type="button"
+                onClick={() => suppressSpan(sp.key)}
+                aria-label={`取消识别 ${sp.raw}`}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--mobile-color-surface)] border border-[var(--mobile-color-border)] px-2.5 py-1 text-[var(--mobile-color-text)]"
+              >
+                <span className="opacity-70">「{sp.raw}」</span>
+                <span>{sp.label}</span>
+                <X className="h-3 w-3 opacity-60" />
+              </button>
+            ))}
+          </div>
+        )}
 
         <div>
           <p className="mb-2 text-[var(--mobile-font-caption)] font-medium text-[var(--mobile-color-text-muted)]">日期</p>
           <div className="flex flex-wrap gap-2">
-            <MobileChip active={due === 'none'} onClick={() => setDue('none')}>
+            <MobileChip active={!effectiveDueDate} onClick={() => setManualDueDate('')}>
               <CalendarDays aria-hidden className="h-4 w-4" />
               无日期
             </MobileChip>
-            <MobileChip active={due === 'today'} onClick={() => setDue('today')}>
+            <MobileChip active={effectiveDueDate === today} onClick={() => setManualDueDate(today)}>
               今天
             </MobileChip>
-            <MobileChip active={due === 'tomorrow'} onClick={() => setDue('tomorrow')}>
+            <MobileChip active={effectiveDueDate === tomorrow} onClick={() => setManualDueDate(tomorrow)}>
               明天
             </MobileChip>
+            {isCustomNlpDate && (
+              <MobileChip active onClick={() => setManualDueDate('')}>
+                <CalendarDays aria-hidden className="h-4 w-4" />
+                {formatDueChipLabel(effectiveDueDate)}
+                <X aria-hidden className="h-3.5 w-3.5 opacity-70" />
+              </MobileChip>
+            )}
+            {recurrenceLabel && (
+              <MobileChip active onClick={() => setManualRecurrence('')}>
+                <Repeat aria-hidden className="h-4 w-4" />
+                {recurrenceLabel}
+                <X aria-hidden className="h-3.5 w-3.5 opacity-70" />
+              </MobileChip>
+            )}
           </div>
         </div>
 
@@ -144,7 +233,11 @@ export function MobileQuickAddSheet({
           <p className="mb-2 text-[var(--mobile-font-caption)] font-medium text-[var(--mobile-color-text-muted)]">优先级</p>
           <div className="flex flex-wrap gap-2">
             {priorityOptions.map((option) => (
-              <MobileChip key={option.value} active={priority === option.value} onClick={() => setPriority(option.value)}>
+              <MobileChip
+                key={option.value}
+                active={effectivePriority === option.value}
+                onClick={() => setManualPriority(option.value)}
+              >
                 <Flag aria-hidden className="h-4 w-4" />
                 {option.label}
               </MobileChip>
@@ -156,11 +249,21 @@ export function MobileQuickAddSheet({
           <p className="mb-2 text-[var(--mobile-font-caption)] font-medium text-[var(--mobile-color-text-muted)]">提醒</p>
           <div className="flex flex-wrap gap-2">
             {reminderOptions.map((option) => (
-              <MobileChip key={option.value || 'none'} active={reminder === option.value} onClick={() => setReminder(option.value)}>
+              <MobileChip
+                key={option.value || 'none'}
+                active={effectiveReminder === option.value}
+                onClick={() => setManualReminder(option.value)}
+              >
                 <Bell aria-hidden className="h-4 w-4" />
                 {option.label}
               </MobileChip>
             ))}
+            {isCustomReminder && (
+              <MobileChip active onClick={() => setManualReminder('')}>
+                <Bell aria-hidden className="h-4 w-4" />
+                {getReminderLabel(effectiveReminder)}
+              </MobileChip>
+            )}
           </div>
         </div>
 
@@ -169,12 +272,19 @@ export function MobileQuickAddSheet({
             <p className="mb-2 text-[var(--mobile-font-caption)] font-medium text-[var(--mobile-color-text-muted)]">标签</p>
             <div className="flex flex-wrap gap-2">
               {tags.map((tag) => {
-                const selected = tagIds.includes(tag.id);
+                const selected = effectiveTagIds.includes(tag.id);
                 return (
-                  <MobileChip key={tag.id} active={selected}
-                    onClick={() => setTagIds(
-                      selected ? tagIds.filter((id) => id !== tag.id) : [...tagIds, tag.id],
-                    )}>
+                  <MobileChip
+                    key={tag.id}
+                    active={selected}
+                    onClick={() =>
+                      setManualTagIds(
+                        selected
+                          ? effectiveTagIds.filter((id) => id !== tag.id)
+                          : [...effectiveTagIds, tag.id],
+                      )
+                    }
+                  >
                     <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: tag.color }} />
                     {tag.name}
                   </MobileChip>
