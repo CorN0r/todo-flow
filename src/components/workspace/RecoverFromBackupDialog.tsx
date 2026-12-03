@@ -132,18 +132,18 @@ function RecoverBody({ onClose }: { onClose: () => void }) {
               <button onClick={chooseFile} className={PRIMARY_CLS} data-testid="recover-choose-file">
                 {t('recover.chooseFile')}
               </button>
-              <p className="text-[12px] text-[#9CA3AF]">{t('recover.wholeLibrary')}</p>
+              <p className="text-[12px] text-[var(--ink-tertiary)]">{t('recover.wholeLibrary')}</p>
             </div>
           )}
 
           {stage.kind === 'loading' && (
-            <p className="px-5 pb-5 text-[13px] text-[#6B7280] dark:text-[#9CA3AF]" role="status">{t('recover.loading')}</p>
+            <p className="px-5 pb-5 text-[13px] text-[var(--ink-secondary)]" role="status">{t('recover.loading')}</p>
           )}
 
           {stage.kind === 'preview' && (
             <>
               <div className="px-5 shrink-0 space-y-3">
-                <p className="text-[13px] text-[#111827] dark:text-white/90" role="status">
+                <p className="text-[13px] text-[var(--ink-primary)]" role="status">
                   {t('recover.summary', { total: tasks.length, missing: missingCount })}
                 </p>
                 <div className="flex items-center gap-2">
@@ -151,13 +151,13 @@ function RecoverBody({ onClose }: { onClose: () => void }) {
                     {t('recover.selectMissing')}
                   </button>
                   <button onClick={() => setSelected(new Set())} className={SECONDARY_CLS}>{t('recover.clearSelection')}</button>
-                  <span className="ml-auto text-[12px] text-[#6B7280] dark:text-[#9CA3AF]" data-testid="recover-selected-count">
+                  <span className="ml-auto text-[12px] text-[var(--ink-secondary)]" data-testid="recover-selected-count">
                     {t('recover.selected', { count: selected.size })}
                   </span>
                 </div>
               </div>
 
-              <ul className="mx-5 mb-3 flex-1 min-h-0 overflow-y-auto scroll-popover rounded-xl border border-[#E5E7EB] dark:border-white/[0.07]" aria-label={t('recover.title')}>
+              <ul className="mx-5 mb-3 flex-1 min-h-0 overflow-y-auto scroll-popover rounded-xl border border-[var(--line-hairline)]" aria-label={t('recover.title')}>
                 {roots.map((task) => (
                   <li key={task.id}>
                     {row(task, 0)}
@@ -166,19 +166,19 @@ function RecoverBody({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
 
-              <div className="px-5 pb-5 shrink-0 space-y-3 border-t border-[#E5E7EB] dark:border-white/[0.07] pt-4">
-                <p className="text-[11px] leading-relaxed text-[#9CA3AF]">
+              <div className="px-5 pb-5 shrink-0 space-y-3 border-t border-[var(--line-hairline)] pt-4">
+                <p className="text-[11px] leading-relaxed text-[var(--ink-tertiary)]">
                   {t('recover.childrenHint')}
-                  {replacing > 0 && <span className="text-amber-600 dark:text-amber-400"> {t('recover.replaceHint')}</span>}
+                  {replacing > 0 && <span className="text-[var(--signal-warning)]"> {t('recover.replaceHint')}</span>}
                 </p>
                 {stage.preview.has_reviews && (
-                  <label className="flex items-center gap-2 text-[13px] text-[#374151] dark:text-[#C4C4CC] cursor-pointer select-none">
+                  <label className="flex items-center gap-2 text-[13px] text-[var(--ink-secondary)] cursor-pointer select-none">
                     <input type="checkbox" checked={includeReviews} onChange={(e) => setIncludeReviews(e.target.checked)} className={INPUT_CLS} />
                     {t('recover.includeReviews')}
                   </label>
                 )}
                 <div className="flex items-center justify-between gap-3">
-                  <p className="text-[11px] text-[#9CA3AF]">{t('recover.scopeHint')}</p>
+                  <p className="text-[11px] text-[var(--ink-tertiary)]">{t('recover.scopeHint')}</p>
                   <div className="flex items-center gap-2 shrink-0">
                     <button onClick={onClose} disabled={busy} className={SECONDARY_CLS}>{t('common.cancel')}</button>
                     <button

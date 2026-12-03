@@ -103,7 +103,7 @@ export function SettingsToggle({
       <span
         className={cn(
           'absolute top-0.5 left-0 w-4 h-4 rounded-full shadow-xs transition-transform',
-          checked ? 'bg-[var(--action-primary-ink)] translate-x-[18px]' : 'bg-[var(--surface-elevated)] translate-x-0.5',
+          checked ? 'bg-[var(--action-primary-ink)] translate-x-[18px]' : 'bg-[var(--toggle-thumb)] translate-x-0.5',
         )}
       />
     </button>

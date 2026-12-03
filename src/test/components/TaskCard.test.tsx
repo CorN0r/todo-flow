@@ -102,7 +102,7 @@ describe('TaskCard', () => {
     const overdue = { ...baseTask, due_date: '2020-01-01' };
     renderWithProviders(<TaskCard task={overdue} />);
     const dateEl = screen.getByText(/Jan/);
-    expect(dateEl.className).toContain('red');
+    expect(dateEl.className).toContain('signal-danger');
   });
 
   it('shows child count badge when has children', () => {

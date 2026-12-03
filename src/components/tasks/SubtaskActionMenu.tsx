@@ -86,7 +86,7 @@ export function SubtaskStatusButton({
         child.is_completed
           ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
           : subOverdue
-            ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+            ? 'border-[var(--signal-danger)] bg-[var(--overdue-check-bg)]'
             : 'border-[var(--line-strong)]/80 hover:border-[var(--ink-primary)]',
       )}
     >

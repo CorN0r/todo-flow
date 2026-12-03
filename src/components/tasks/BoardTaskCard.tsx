@@ -253,7 +253,7 @@ export function BoardTaskCard({
         onContextMenu={handleContextMenu}
         onClick={() => setSelectedTaskId(task.id)}
         className={cn(
-          'relative rounded-lg px-2.5 py-2.5 cursor-grab active:cursor-grabbing select-none transition-[border-color,background-color] duration-150 group',
+          'relative overflow-hidden rounded-lg px-2.5 py-2.5 cursor-grab active:cursor-grabbing select-none transition-[border-color,background-color] duration-150 group',
           fillHeight && 'h-full flex flex-col',
           isGlass
             ? 'glass-card'
@@ -292,7 +292,7 @@ export function BoardTaskCard({
                 task.is_completed
                   ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
                   : overdue
-                    ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+                    ? 'border-[var(--signal-danger)] bg-[var(--overdue-check-bg)]'
                     : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
               )}
             >
@@ -432,7 +432,7 @@ export function BoardTaskCard({
               const rect = e.currentTarget.getBoundingClientRect();
               setQuickMoveMenu(adjustContextMenuPosition(rect.right - 184, rect.bottom + 6, 184, 240, 8));
             }}
-            className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute top-2 right-2 w-6 h-6 rounded-md flex items-center justify-center text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-hover)] border border-[var(--line-hairline)] shadow-[var(--card-shadow)] transition-all duration-150 !cursor-pointer"
+            className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute top-2 right-2 w-6 h-6 rounded-md flex items-center justify-center text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] bg-[var(--surface-overlay-solid)] hover:bg-[var(--surface-hover)] border border-[var(--line-hairline)] shadow-[var(--card-shadow)] transition-all duration-150 !cursor-pointer"
           >
             <ArrowUpRight size={13} strokeWidth={1.85} />
           </button>
@@ -631,7 +631,7 @@ export function BoardTaskCard({
                 <button
                   type="button"
                   onClick={() => { setShowDeleteConfirm(false); doDelete(); }}
-                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium"
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-danger)] text-[var(--action-danger-ink)] hover:opacity-90 transition-opacity font-medium"
                 >
                   删除
                 </button>

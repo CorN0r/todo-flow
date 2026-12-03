@@ -138,7 +138,7 @@ export function GeneralSettingsPanel() {
                         {opt.label}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[var(--ink-muted)] truncate">{opt.desc}</div>
+                    <div className="text-[11px] text-[var(--ink-tertiary)] truncate">{opt.desc}</div>
                   </div>
                   {selected && (
                     <Check size={14} className="text-[var(--action-primary)] shrink-0" />

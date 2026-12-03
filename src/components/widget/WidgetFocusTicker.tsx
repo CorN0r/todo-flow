@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, ChevronUp, Pause, Play, Sparkles } from 'lucide-react';
 import type { Task } from '../../domain/models/task';
 import { WIDGET_TICKER_CARD, type WidgetVisualTokens } from '../../lib/bubble';
-import { PRIORITY_HEX } from '../../lib/priority';
+import { PRIORITY_CSS_VAR } from '../../lib/priority';
 import { formatWidgetDueLabel } from '../../lib/widgetTasks';
 import {
   formatPomodoroTime,
@@ -52,7 +52,7 @@ export function WidgetFocusTicker({
 }: WidgetFocusTickerProps) {
   const hasActivePomo = Boolean(pomodoro && pomodoro.sessionStartTime);
   const dueMeta = focusTask ? formatWidgetDueLabel(focusTask.due_date, today) : null;
-  const prioColor = focusTask && focusTask.priority > 0 ? PRIORITY_HEX[focusTask.priority] : null;
+  const prioColor = focusTask && focusTask.priority > 0 ? PRIORITY_CSS_VAR[focusTask.priority] : null;
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
@@ -167,7 +167,7 @@ export function WidgetFocusTicker({
             className="w-[16px] h-[16px] rounded-full border-[1.75px] flex items-center justify-center shrink-0 transition-all hover:scale-110 active:scale-90 cursor-pointer group/chk"
             style={{
               borderColor: prioColor ?? (dueMeta?.overdue ? 'var(--signal-danger)' : 'var(--line-strong)'),
-              backgroundColor: dueMeta?.overdue ? 'var(--signal-danger-soft)' : 'transparent',
+              backgroundColor: dueMeta?.overdue ? 'var(--overdue-check-bg)' : 'transparent',
             }}
           >
             <Check

@@ -574,7 +574,7 @@ export function TaskCard({
                 task.is_completed
                   ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
                   : overdue
-                    ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)] hover:opacity-85'
+                    ? 'border-[var(--signal-danger)] bg-[var(--overdue-check-bg)] hover:opacity-85'
                     : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)] hover:bg-[var(--surface-hover)]',
               )}
               aria-label={task.is_completed ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`}>
@@ -700,7 +700,7 @@ export function TaskCard({
                   <span className={cn(
                     'text-[11.5px] tabular-nums inline-flex items-center gap-1 shrink-0',
                     overdue && !task.is_completed
-                      ? 'px-2 py-0.5 rounded-md bg-[var(--signal-danger-soft)] text-red-700/90 dark:text-red-400/95 font-medium'
+                      ? 'px-2 py-0.5 rounded-md bg-[var(--signal-danger-soft)] text-[var(--signal-danger)] font-medium'
                       : 'text-[var(--ink-tertiary)]',
                   )}>
                     <Calendar size={11} strokeWidth={1.8} className="opacity-80 shrink-0" />
@@ -939,7 +939,7 @@ export function TaskCard({
                 <button onClick={() => setShowDeleteConfirm(false)}
                   className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
                 <button onClick={() => { setShowDeleteConfirm(false); doDelete(); }}
-                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium">删除</button>
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-danger)] text-[var(--action-danger-ink)] hover:opacity-90 transition-opacity font-medium">删除</button>
               </div>
             </div>
           </div>

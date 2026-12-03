@@ -437,7 +437,6 @@ export function PomodoroWidgetPage() {
   const strokeDashoffset = circumference * (1 - progress);
   const ringColor = isFullscreen ? meta.fullscreenRing : meta.ringVar;
   const isGlass = theme === 'glass';
-  const isDarkSurface = resolvedTheme === 'dark';
 
   const headerRow = isFullscreen ? (
     <div className="flex flex-col items-center gap-6">
@@ -554,9 +553,7 @@ export function PomodoroWidgetPage() {
         style={{
           background: isFullscreen
             ? 'rgba(12,13,15,0.82)'
-            : isDarkSurface
-              ? 'rgba(14,18,28,0.84)'
-              : 'rgba(252,253,255,0.88)',
+            : 'var(--pomo-overlay)',
           backdropFilter: 'blur(4px)',
           gap: isFullscreen ? '1rem' : '0.375rem',
         }}

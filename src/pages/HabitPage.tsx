@@ -14,8 +14,8 @@ const FREQ_LABELS: Record<string, string> = {
   monthly: '每月',
 };
 
-// 低饱和矿物色板
-const COLORS = ['#465670', '#B83B3B', '#9A7228', '#2F7D57', '#46688A', '#8F4D6B', '#6A588C', '#2E7A75'];
+// 低饱和矿物色板（兼顾浅色与深色/玻璃背景可读性）
+const COLORS = ['#567094', '#B83B3B', '#9A7228', '#2F7D57', '#46688A', '#8F4D6B', '#6A588C', '#2E7A75'];
 
 export function HabitPage() {
   const { data: habits, isLoading } = useHabits();
@@ -165,7 +165,7 @@ export function HabitPage() {
                     ) : (
                       <div className="flex items-center gap-2">
                         <span className="text-[14.5px] font-medium text-[var(--ink-primary)]">{habit.name}</span>
-                        <span className="text-[11px] text-[var(--ink-muted)]">
+                        <span className="text-[11px] text-[var(--ink-tertiary)]">
                           {FREQ_LABELS[habit.frequency] || habit.frequency}
                         </span>
                       </div>
@@ -177,7 +177,7 @@ export function HabitPage() {
                         <span className="font-semibold tabular-nums text-[var(--ink-primary)]">{habit.current_streak}</span>
                         <span className="text-[var(--ink-tertiary)]">天连续</span>
                         {habit.best_streak > 0 && (
-                          <span className="text-[var(--ink-muted)] tabular-nums">· 最佳 {habit.best_streak}</span>
+                          <span className="text-[var(--ink-tertiary)] tabular-nums">· 最佳 {habit.best_streak}</span>
                         )}
                       </div>
                       <div className="flex items-center gap-1 text-[12px] text-[var(--ink-tertiary)]">

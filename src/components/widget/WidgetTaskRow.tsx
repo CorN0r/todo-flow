@@ -1,7 +1,7 @@
 import { Check, ExternalLink, StickyNote, Timer } from 'lucide-react';
 import type { Task } from '../../domain/models/task';
 import { cn } from '../../lib/cn';
-import { PRIORITY_HEX } from '../../lib/priority';
+import { PRIORITY_CSS_VAR } from '../../lib/priority';
 import { getSubtaskProgress } from '../../lib/subtask';
 import { formatWidgetDueLabel } from '../../lib/widgetTasks';
 
@@ -36,7 +36,7 @@ export function WidgetTaskRow({
 }: WidgetTaskRowProps) {
   const dueMeta = formatWidgetDueLabel(task.due_date, today);
   const overdue = Boolean(dueMeta?.overdue && !task.is_completed);
-  const prioHex = !task.is_completed && task.priority > 0 ? PRIORITY_HEX[task.priority] : null;
+  const prioHex = !task.is_completed && task.priority > 0 ? PRIORITY_CSS_VAR[task.priority] : null;
   const subtaskProgress = getSubtaskProgress(task.children, task.children_count);
   const childrenCount = subtaskProgress.rawTotal;
   const subtaskBadgeText = task.children && task.children.length > 0 ? subtaskProgress.label : `${childrenCount}子`;
@@ -73,7 +73,7 @@ export function WidgetTaskRow({
             ? undefined
             : {
                 borderColor: prioHex ?? (overdue ? 'var(--signal-danger)' : 'var(--line-strong)'),
-                backgroundColor: overdue ? 'var(--signal-danger-soft)' : 'transparent',
+                backgroundColor: overdue ? 'var(--overdue-check-bg)' : 'transparent',
               }
         }
       >
@@ -119,7 +119,7 @@ export function WidgetTaskRow({
         {dueMeta && !task.is_completed && (
           <span
             className="leading-none"
-            style={{ color: overdue ? 'var(--signal-danger)' : 'var(--ink-muted)' }}
+            style={{ color: overdue ? 'var(--signal-danger)' : 'var(--ink-tertiary)' }}
           >
             {dueMeta.text}
           </span>
@@ -134,7 +134,11 @@ export function WidgetTaskRow({
             ? 'opacity-100 pointer-events-auto'
             : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto',
         )}
-        style={{ background: 'var(--surface-elevated)', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}
+        style={{
+          background: 'var(--surface-overlay-solid)',
+          border: '1px solid var(--line-hairline)',
+          boxShadow: 'var(--card-shadow)',
+        }}
       >
         {!task.is_completed && (
           <button

@@ -271,7 +271,7 @@ function RecordsTimeline({
                 {confirmDeleteId === record.id ? (
                   <span className="inline-flex items-center gap-1">
                     <button onClick={() => onConfirmDelete(record)} disabled={deleting}
-                      className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--signal-danger)] text-white disabled:opacity-50">
+                      className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--action-danger)] text-[var(--action-danger-ink)] disabled:opacity-50">
                       {deleting ? '删除中' : '确认删除'}
                     </button>
                     <button onClick={onCancelDelete} className="text-[11px] px-1.5 py-0.5 rounded text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)]">

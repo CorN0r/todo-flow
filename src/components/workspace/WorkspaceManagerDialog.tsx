@@ -26,7 +26,7 @@ type Panel =
 const INPUT_CLS = 'h-4 w-4 rounded border-[var(--line-strong)] accent-[var(--action-primary)] cursor-pointer';
 const PRIMARY_CLS = 'h-8 px-3 rounded-lg inline-flex items-center gap-1.5 bg-[var(--action-primary)] text-[var(--action-primary-ink)] text-[13px] font-medium hover:bg-[var(--action-primary-hover)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors pressable';
 const SECONDARY_CLS = 'h-8 px-3 rounded-lg inline-flex items-center gap-1.5 text-[13px] text-[var(--ink-secondary)] border border-[var(--line-subtle)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors';
-const DANGER_CLS = 'h-8 px-3 rounded-lg text-[13px] font-medium text-white bg-[var(--signal-danger)] hover:opacity-90 disabled:opacity-45 transition-opacity pressable';
+const DANGER_CLS = 'h-8 px-3 rounded-lg text-[13px] font-medium text-[var(--action-danger-ink)] bg-[var(--action-danger)] hover:opacity-90 disabled:opacity-45 transition-opacity pressable';
 const TEXT_INPUT_CLS = 'h-8 w-full px-2.5 rounded-lg text-[13px] bg-[var(--surface-recessed)] border border-[var(--line-subtle)] text-[var(--ink-primary)] outline-none focus:border-[var(--line-strong)] focus:bg-[var(--surface-elevated)] placeholder:text-[var(--ink-muted)] transition-colors';
 
 const DB_FILE_FILTER = [{ name: 'SQLite Database', extensions: ['db'] }];
@@ -165,11 +165,11 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
 
             {isError ? (
               <div className="space-y-3">
-                <p className="text-[13px] text-[#6B7280] dark:text-[#9CA3AF]" role="alert">{t('workspace.loadFailed')}</p>
+                <p className="text-[13px] text-[var(--ink-secondary)]" role="alert">{t('workspace.loadFailed')}</p>
                 <button onClick={() => refetch()} className={SECONDARY_CLS}>{t('common.retry')}</button>
               </div>
             ) : !workspaces ? (
-              <p className="text-[13px] text-[#6B7280] dark:text-[#9CA3AF]" role="status">{t('common.loading')}</p>
+              <p className="text-[13px] text-[var(--ink-secondary)]" role="status">{t('common.loading')}</p>
             ) : (
               <ul className="space-y-2" aria-label={t('workspace.manageTitle')}>
                 {list.map((workspace) => {
@@ -264,7 +264,7 @@ function ManagerBody({ onClose }: { onClose: () => void }) {
             )}
           </div>
 
-          <p className="px-5 pb-4 text-[11px] leading-relaxed text-[#9CA3AF] shrink-0">
+          <p className="px-5 pb-4 text-[11px] leading-relaxed text-[var(--ink-tertiary)] shrink-0">
             {t('workspace.restartHint')} · {t('workspace.reminderHint')}
           </p>
         </div>
@@ -299,11 +299,11 @@ function NameForm({
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); onSubmit({ name, switchAfter }); }}
-      className="rounded-xl border border-[#E5E7EB] dark:border-white/[0.07] p-3 space-y-3"
+      className="rounded-xl border border-[var(--line-hairline)] p-3 space-y-3"
       data-testid="workspace-name-form"
     >
-      <p className="text-[13px] font-medium text-[#111827] dark:text-white/90">{title}</p>
-      {hint && <p className="text-[12px] leading-relaxed text-[#6B7280] dark:text-[#9CA3AF]">{hint}</p>}
+      <p className="text-[13px] font-medium text-[var(--ink-primary)]">{title}</p>
+      {hint && <p className="text-[12px] leading-relaxed text-[var(--ink-secondary)]">{hint}</p>}
       <input
         autoFocus
         value={name}
@@ -314,7 +314,7 @@ function NameForm({
         className={TEXT_INPUT_CLS}
       />
       {allowSwitchAfter && (
-        <label className="flex items-center gap-2 text-[12px] text-[#374151] dark:text-[#C4C4CC] cursor-pointer select-none">
+        <label className="flex items-center gap-2 text-[12px] text-[var(--ink-secondary)] cursor-pointer select-none">
           <input
             type="checkbox"
             checked={switchAfter}

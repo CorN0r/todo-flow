@@ -43,7 +43,7 @@ import { ProgressTab } from './progress/ProgressTab';
 import { useProgressOverview } from '../../hooks/useProgress';
 import { useScrollShadow } from '../../hooks/useScrollState';
 import { toast } from 'sonner';
-import { PRIORITY_HEX, priorityLabels } from '../../lib/priority';
+import { PRIORITY_CSS_VAR, priorityLabels } from '../../lib/priority';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
@@ -55,11 +55,11 @@ import type { RichTextEditorActions } from '../shared/RichTextEditor';
 const RichTextEditor = lazy(() => import('../shared/RichTextEditor').then((m) => ({ default: m.RichTextEditor })));
 
 const priorityOptions: { level: number; label: string; color: string }[] = [
-  { level: 0, label: '无', color: 'var(--ink-tertiary)' },
-  { level: 1, label: '低', color: PRIORITY_HEX[1] },
-  { level: 2, label: '中', color: PRIORITY_HEX[2] },
-  { level: 3, label: '高', color: PRIORITY_HEX[3] },
-  { level: 4, label: '紧急', color: PRIORITY_HEX[4] },
+  { level: 0, label: '无', color: PRIORITY_CSS_VAR[0] },
+  { level: 1, label: '低', color: PRIORITY_CSS_VAR[1] },
+  { level: 2, label: '中', color: PRIORITY_CSS_VAR[2] },
+  { level: 3, label: '高', color: PRIORITY_CSS_VAR[3] },
+  { level: 4, label: '紧急', color: PRIORITY_CSS_VAR[4] },
 ];
 
 const tagsEqual = (a: string[], b: string[]) => a.length === b.length && a.every((t) => b.includes(t));
@@ -1203,7 +1203,7 @@ export function TaskDetail({ hasExternalClose, compactTop }: { hasExternalClose?
                 local.is_completed
                   ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
                   : overdueFlag
-                    ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)] hover:opacity-85'
+                    ? 'border-[var(--signal-danger)] bg-[var(--overdue-check-bg)] hover:opacity-85'
                     : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
               )}
             >
@@ -1303,7 +1303,7 @@ export function TaskDetail({ hasExternalClose, compactTop }: { hasExternalClose?
                   setOpenReminders(false);
                 }}
                 className="group/chip inline-flex items-center gap-1.5 text-[12px] px-2 py-1 rounded-md font-medium cursor-pointer bg-[var(--surface-recessed)] hover:bg-[var(--surface-active)] transition-colors"
-                style={{ color: PRIORITY_HEX[local.priority] }}
+                style={{ color: PRIORITY_CSS_VAR[local.priority] }}
               >
                 <Flag size={11} />
                 <span>{priorityLabels[local.priority]}</span>
@@ -1746,7 +1746,7 @@ export function TaskDetail({ hasExternalClose, compactTop }: { hasExternalClose?
                     setShowDeleteConfirm(false);
                     doDelete();
                   }}
-                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium pressable"
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-danger)] text-[var(--action-danger-ink)] hover:opacity-90 transition-opacity font-medium pressable"
                 >
                   删除
                 </button>

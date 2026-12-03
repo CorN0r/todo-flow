@@ -207,7 +207,7 @@ function SortableDayTask({
             task.is_completed
               ? 'bg-[var(--action-primary)] border-[var(--action-primary)] text-[var(--action-primary-ink)]'
               : isOverdue
-                ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+                ? 'border-[var(--signal-danger)] bg-[var(--overdue-check-bg)]'
                 : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
           )}
         >

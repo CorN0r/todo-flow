@@ -119,6 +119,7 @@ function AppLayout() {
 
 function MainLayout() {
   const theme = useUIStore((s) => s.theme);
+  const resolvedTheme = useUIStore((s) => s.resolvedTheme);
   const isGlass = theme === 'glass';
   const isWarm = theme === 'warm';
   const setShowQuickAdd = useUIStore((s) => s.setShowQuickAdd);
@@ -273,7 +274,18 @@ function MainLayout() {
         <ErrorBoundary><OnboardingOverlay /></ErrorBoundary>
       </div>
       <PomodoroSync />
-      <Toaster position="bottom-right" />
+      <Toaster
+        position="bottom-right"
+        theme={resolvedTheme}
+        toastOptions={{
+          style: {
+            background: 'var(--surface-popover)',
+            color: 'var(--ink-primary)',
+            border: '1px solid var(--popover-border)',
+            boxShadow: 'var(--popover-shadow)',
+          },
+        }}
+      />
     </div>
   );
 }

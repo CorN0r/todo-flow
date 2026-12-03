@@ -10,7 +10,7 @@ import type { TagWithCount } from '../../types/tag';
 
 import { DatePicker } from '../shared/DatePicker';
 import { RecurrencePicker } from '../shared/RecurrencePicker';
-import { priorityColors, priorityLabels, PRIORITY_HEX } from '../../lib/priority';
+import { priorityColors, priorityLabels, PRIORITY_CSS_VAR } from '../../lib/priority';
 import { todayISO, getReminderPresets, getReminderLabel } from '../../lib/date';
 import { cn } from '../../lib/cn';
 
@@ -273,7 +273,7 @@ export function TaskQuickAdd({
           <ChipBtn
             active={effectivePriority > 0}
             activeClass="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-md font-medium bg-[var(--surface-selected)]"
-            activeStyle={{ color: PRIORITY_HEX[effectivePriority] }}
+            activeStyle={{ color: PRIORITY_CSS_VAR[effectivePriority] }}
             icon={<Flag size={13} strokeWidth={1.75} />}
             label={priorityLabels[effectivePriority]}
             onClear={() => setManualPriority(0)}

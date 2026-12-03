@@ -6,7 +6,7 @@ import { cn } from '../../lib/cn';
 import { parseTaskInput } from '../../lib/nlp';
 import { parseRecurrence } from '../../lib/recurrence';
 import { getReminderLabel } from '../../lib/date';
-import { PRIORITY_HEX, priorityLabels } from '../../lib/priority';
+import { PRIORITY_CSS_VAR, priorityLabels } from '../../lib/priority';
 import type { WidgetTabKey } from '../../lib/widgetTasks';
 import { NlpHighlightInput } from '../shared/NlpHighlightInput';
 
@@ -173,7 +173,7 @@ export function WidgetQuickAdd({
               onClick={() => prioSpanKey && handleSuppress(prioSpanKey)}
               title="点击还原为纯文本"
               className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--surface-recessed)] font-medium cursor-pointer hover:opacity-80"
-              style={{ color: PRIORITY_HEX[parsed.priority] }}
+              style={{ color: PRIORITY_CSS_VAR[parsed.priority] }}
             >
               <Flag size={9.5} />
               <span>{priorityLabels[parsed.priority]}</span>

@@ -205,16 +205,22 @@ describe('DateFilterPage', () => {
     });
   });
 
-  it('计划-今天提示未加入我的一天的到期任务并支持一键同步', () => {
+  it('计划-今天提示未加入我的一天的到期活跃任务（排除已挂起）并支持一键同步', () => {
     const todayStr = format(new Date(), 'yyyy-MM-dd');
     mockRouter.params = { filter: 'today' };
     mockTasks.data = [
       buildTask({ id: 't-today', title: '今日到期未同步', due_date: todayStr, my_day_date: null }),
+      buildTask({ id: 't-suspended', title: '今日已挂起任务', due_date: todayStr, my_day_date: null, is_suspended: true }),
     ];
 
     renderWithProviders(<DateFilterPage />);
-    fireEvent.click(screen.getByRole('button', { name: '一键同步到我的一天' }));
+    const syncBtn = screen.getByRole('button', { name: '一键同步到我的一天' });
+    expect(syncBtn).toHaveAttribute('title', expect.stringContaining('今日到期未同步'));
+    expect(syncBtn.getAttribute('title')).not.toContain('今日已挂起任务');
+
+    fireEvent.click(syncBtn);
     expect(mockToggleMyDay).toHaveBeenCalledTimes(1);
+    expect(mockToggleMyDay.mock.calls[0][0].id).toBe('t-today');
     expect(mockToggleMyDay.mock.calls[0][1]).toBe(true);
   });
 

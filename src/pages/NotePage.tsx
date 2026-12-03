@@ -314,12 +314,30 @@ export function NotePage() {
     >
       <div ref={cardWrapRef} className="w-[280px]">
         {!taskId ? (
-          <div className="w-[280px] rounded-[12px] border border-[#E5E5EA] bg-[#FFFFFF] p-4 text-center text-[12px] text-[#8E8E93]">
+          <div className="w-[280px] rounded-[12px] border border-[rgba(255,255,255,0.12)] bg-[rgba(24,28,54,0.80)] backdrop-blur-md p-4 text-center text-[12px] text-[rgba(220,226,245,0.75)]">
             便签缺少任务参数
           </div>
         ) : !task || notePending ? (
-          <div className="w-[280px] rounded-[12px] border border-[#E5E5EA] bg-[#FFFFFF] p-4 flex items-center justify-center">
-            <div className="w-4 h-4 border-2 rounded-full animate-spin border-t-transparent border-[#D1D5DB]" />
+          <div
+            className={cn(
+              'w-[280px] rounded-[12px] border p-4 flex items-center justify-center',
+              currentStyle === 'glass'
+                ? 'border-[rgba(255,255,255,0.12)] bg-[rgba(24,28,54,0.78)] backdrop-blur-md'
+                : currentStyle === 'paper'
+                  ? 'border-[rgba(93,78,55,0.14)] bg-[#FAF1D4]'
+                  : 'border-[#E5E4E0] bg-[#FFFFFF]',
+            )}
+          >
+            <div
+              className={cn(
+                'w-4 h-4 border-2 rounded-full animate-spin border-t-transparent',
+                currentStyle === 'glass'
+                  ? 'border-[rgba(220,226,245,0.45)]'
+                  : currentStyle === 'paper'
+                    ? 'border-[rgba(93,78,55,0.35)]'
+                    : 'border-[#D1D5DB]',
+              )}
+            />
           </div>
         ) : (
           <NoteCard

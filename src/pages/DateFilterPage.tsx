@@ -174,13 +174,20 @@ export function DateFilterPage() {
     return filteredTasks.filter((t) => t.due_date?.slice(0, 10) === focusedDay);
   }, [planned, focusedDay, filteredTasks]);
 
-  // 「计划 › 今天」与「我的一天」的桥梁：未加入我的一天的今日到期任务
+  // 「计划 › 今天」与「我的一天」的桥梁：未加入我的一天的今日到期活跃任务（排除已完成/已挂起/已放弃）
   const unsyncedTodayTasks = useMemo(() => {
     if (filter !== 'today') return [];
     return topLevel.filter(
-      (t) => !t.is_completed && !t.is_abandoned && t.my_day_date !== today,
+      (t) => !t.is_completed && !t.is_suspended && !t.is_abandoned && t.my_day_date !== today,
     );
   }, [filter, topLevel, today]);
+
+  const unsyncedTodayTooltip = useMemo(() => {
+    if (unsyncedTodayTasks.length === 0) return undefined;
+    const preview = unsyncedTodayTasks.slice(0, 6).map((t) => `· ${t.title}`).join('\n');
+    const rest = unsyncedTodayTasks.length - 6;
+    return rest > 0 ? `将同步以下任务：\n${preview}\n…等共 ${unsyncedTodayTasks.length} 项` : `将同步以下任务：\n${preview}`;
+  }, [unsyncedTodayTasks]);
 
   const { scrollRef, scrolled, onScroll } = useScrollShadow();
 
@@ -281,7 +288,10 @@ export function DateFilterPage() {
 
       {/* 「计划 › 今天」与「我的一天」一键同步条 */}
       {unsyncedTodayTasks.length > 0 && (
-        <div className="mt-3 rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50 px-3.5 py-2 flex items-center justify-between gap-3">
+        <div
+          title={unsyncedTodayTooltip}
+          className="mt-3 rounded-xl border border-[var(--line-hairline)] bg-[var(--surface-recessed)]/50 px-3.5 py-2 flex items-center justify-between gap-3"
+        >
           <div className="flex items-center gap-2 text-[12px] text-[var(--ink-secondary)]">
             <Sun size={13.5} className="text-[var(--accent-ink)] shrink-0" />
             <span className="tabular-nums">
@@ -290,9 +300,28 @@ export function DateFilterPage() {
           </div>
           <button
             type="button"
+            title={unsyncedTodayTooltip}
             onClick={() => {
-              unsyncedTodayTasks.forEach((t) => toggleMyDay(t, true));
-              toast.success(`已将 ${unsyncedTodayTasks.length} 项任务同步到「我的一天」`);
+              const batch = [...unsyncedTodayTasks];
+              batch.forEach((t) => toggleMyDay(t, true));
+              toast.success(
+                () => (
+                  <span>
+                    已将 {batch.length} 项任务同步到「我的一天」&middot;{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        batch.forEach((t) => toggleMyDay(t, false));
+                        toast.dismiss();
+                      }}
+                      className="font-semibold underline underline-offset-2 px-1 text-xs cursor-pointer"
+                    >
+                      撤销
+                    </button>
+                  </span>
+                ),
+                { duration: 6000 },
+              );
             }}
             className="shrink-0 px-2.5 py-1 rounded-md text-[11.5px] font-medium bg-[var(--accent-soft)] text-[var(--accent-ink)] hover:opacity-85 transition-opacity cursor-pointer"
           >
@@ -337,7 +366,7 @@ export function DateFilterPage() {
                       className={cn(
                         'w-[15px] h-[15px] rounded-full border-[1.5px] shrink-0 transition-colors cursor-pointer',
                         subOverdue
-                          ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+                          ? 'border-[var(--signal-danger)] bg-[var(--overdue-check-bg)]'
                           : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
                       )}
                     />

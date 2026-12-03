@@ -32,7 +32,7 @@ import { useUIStore, type KanbanGroupBy } from '../../stores/uiStore';
 import { BoardTaskCard, type BoardQuickMoveTarget } from './BoardTaskCard';
 import { sortTasks } from '../../lib/sortTasks';
 import { mergeVisibleTaskOrder } from '../../lib/taskOrder';
-import { PRIORITY_HEX } from '../../lib/priority';
+import { PRIORITY_CSS_VAR } from '../../lib/priority';
 import { addDays, diffCalendarDays, format, todayISO, withPreservedTime } from '../../lib/date';
 import { cn } from '../../lib/cn';
 import type { CreateTaskInput, Task, UpdateTaskInput } from '../../types/task';
@@ -661,7 +661,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
           id: 'd_today',
           label: overdueActive.length > 0 ? '今天 · 含逾期' : '今天',
           shortLabel: '今天',
-          dotColor: overdueActive.length > 0 ? '#B83B3B' : '#A86424',
+          dotColor: overdueActive.length > 0 ? 'var(--signal-danger)' : 'var(--signal-warning)',
           overdueCount: overdueActive.length,
           tasks: [...overdueActive, ...todayTasks],
           canQuickAdd: true,
@@ -670,7 +670,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
           id: 'd_week',
           label: '本周',
           shortLabel: '本周',
-          dotColor: '#46688A',
+          dotColor: 'var(--signal-info)',
           tasks: weekTasks,
           canQuickAdd: true,
         },
@@ -678,7 +678,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
           id: 'd_later',
           label: '更晚',
           shortLabel: '更晚',
-          dotColor: '#6E59A5',
+          dotColor: 'var(--accent-ink)',
           tasks: laterTasks,
           canQuickAdd: true,
         },
@@ -686,7 +686,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
           id: 'd_none',
           label: '无日期',
           shortLabel: '无日期',
-          dotColor: '#8C8B85',
+          dotColor: 'var(--ink-tertiary)',
           tasks: noDateTasks,
           canQuickAdd: true,
         },
@@ -697,7 +697,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
           id: 'd_past_done',
           label: '过往完成',
           shortLabel: '过往完成',
-          dotColor: '#2F7A57',
+          dotColor: 'var(--signal-success)',
           tasks: pastDoneTasks,
           canQuickAdd: false,
         });
@@ -713,12 +713,12 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
       const abandonedTasks = topLevel.filter((t) => t.is_abandoned);
 
       const cols: ColumnDef[] = [
-        { id: 's_active', label: '进行中', shortLabel: '进行中', dotColor: '#46688A', tasks: activeTasks, canQuickAdd: true },
-        { id: 's_suspended', label: '已挂起', shortLabel: '已挂起', dotColor: '#A86424', tasks: suspendedTasks, canQuickAdd: false },
-        { id: 's_completed', label: '已完成', shortLabel: '已完成', dotColor: '#2F7A57', tasks: completedTasks, canQuickAdd: false },
+        { id: 's_active', label: '进行中', shortLabel: '进行中', dotColor: 'var(--signal-info)', tasks: activeTasks, canQuickAdd: true },
+        { id: 's_suspended', label: '已挂起', shortLabel: '已挂起', dotColor: 'var(--signal-warning)', tasks: suspendedTasks, canQuickAdd: false },
+        { id: 's_completed', label: '已完成', shortLabel: '已完成', dotColor: 'var(--signal-success)', tasks: completedTasks, canQuickAdd: false },
       ];
       if (abandonedTasks.length > 0) {
-        cols.push({ id: 's_abandoned', label: '已放弃', shortLabel: '已放弃', dotColor: '#B83B3B', tasks: abandonedTasks, canQuickAdd: false });
+        cols.push({ id: 's_abandoned', label: '已放弃', shortLabel: '已放弃', dotColor: 'var(--signal-danger)', tasks: abandonedTasks, canQuickAdd: false });
       }
       return cols;
     }
@@ -729,7 +729,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
         id: `p${p}`,
         label: names[p],
         shortLabel: names[p],
-        dotColor: PRIORITY_HEX[p],
+        dotColor: PRIORITY_CSS_VAR[p],
         tasks: topLevel.filter((t) => t.priority === p),
         canQuickAdd: true,
       }));
@@ -747,7 +747,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
       id: 'untagged',
       label: '无标签',
       shortLabel: '无标签',
-      dotColor: '#8C8B85',
+      dotColor: 'var(--ink-tertiary)',
       tasks: topLevel.filter((t) => !t.tag_ids || t.tag_ids.length === 0),
       canQuickAdd: true,
     };
@@ -769,7 +769,7 @@ export function KanbanBoard({ tasks, reorderScope, createDefaults }: KanbanBoard
       id: EMPTY_TAGS_GROUP_ID,
       label: `空标签 (${emptyTagCols.length})`,
       shortLabel: '空标签',
-      dotColor: '#8C8B85',
+      dotColor: 'var(--ink-tertiary)',
       tasks: [],
       canQuickAdd: false,
       groupedEmptyTags: emptyTagCols,

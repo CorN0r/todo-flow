@@ -630,7 +630,7 @@ export function ExpandedNote({ task, colors, rotation, onClose, isDark }: Expand
                 <button onClick={() => setShowDeleteConfirm(false)}
                   className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
                 <button onClick={() => { setShowDeleteConfirm(false); doDelete(); }}
-                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium">删除</button>
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-danger)] text-[var(--action-danger-ink)] hover:opacity-90 transition-opacity font-medium">删除</button>
               </div>
             </div>
           </div>

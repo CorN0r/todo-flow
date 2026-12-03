@@ -59,7 +59,7 @@ export function Header() {
           <button onClick={() => { getCurrentWindow().toggleMaximize().catch(() => {}); }} className={iconBtn} title={maximized ? '还原' : '最大化'} aria-label={maximized ? '还原' : '最大化'}>
             {maximized ? <Copy size={11} strokeWidth={1.75} /> : <Square size={11} strokeWidth={1.75} />}
           </button>
-          <button onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="w-8 h-8 flex items-center justify-center rounded-md text-[var(--ink-tertiary)] hover:bg-[var(--signal-danger)] hover:text-white transition-colors duration-150" title="关闭" aria-label="关闭">
+          <button onClick={() => { getCurrentWindow().close().catch(() => {}); }} className="w-8 h-8 flex items-center justify-center rounded-md text-[var(--ink-tertiary)] hover:bg-[var(--action-danger)] hover:text-[var(--action-danger-ink)] transition-colors duration-150" title="关闭" aria-label="关闭">
             <X size={14} strokeWidth={1.75} />
           </button>
         </div>

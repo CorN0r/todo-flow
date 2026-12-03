@@ -207,7 +207,7 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
                 <button onClick={() => setDeleteConfirmTask(null)}
                   className="px-3.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors">取消</button>
                 <button onClick={() => { const t = deleteConfirmTask; setDeleteConfirmTask(null); doDelete(t!); }}
-                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--signal-danger)] text-white hover:opacity-90 transition-opacity font-medium">删除</button>
+                  className="px-3.5 py-1.5 rounded-lg text-[13px] bg-[var(--action-danger)] text-[var(--action-danger-ink)] hover:opacity-90 transition-opacity font-medium">删除</button>
               </div>
             </div>
           </div>
@@ -280,7 +280,7 @@ function SortableItem({ task, isSelected, onSelect, onContextMenu, updateTask }:
               task.is_completed
                 ? 'bg-[var(--check-done-bg)] border-transparent text-[var(--check-done-ink)]'
                 : overdue
-                  ? 'border-[var(--signal-danger)] bg-[var(--signal-danger-soft)]'
+                  ? 'border-[var(--signal-danger)] bg-[var(--overdue-check-bg)]'
                   : 'border-[var(--line-strong)] hover:border-[var(--ink-primary)]',
             )}>
             {task.is_completed && <svg width="8" height="8" viewBox="0 0 12 12" fill="none"><path d="M2.5 6L5 8.5L9.5 3.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}

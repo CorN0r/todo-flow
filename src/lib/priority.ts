@@ -1,19 +1,38 @@
 import i18n from '../i18n';
 
 export const priorityColors: Record<number, string> = {
-  0: 'text-[var(--ink-tertiary)]',
-  1: 'text-[#46688A] dark:text-[#7B9EC2]',
-  2: 'text-[#9A7228] dark:text-[#CFA868]',
-  3: 'text-[#A86424] dark:text-[#CFA05E]',
-  4: 'text-[#B83B3B] dark:text-[#D96B6B]',
+  0: 'text-[var(--priority-0)]',
+  1: 'text-[var(--priority-1)]',
+  2: 'text-[var(--priority-2)]',
+  3: 'text-[var(--priority-3)]',
+  4: 'text-[var(--priority-4)]',
 };
 
+/** 主题自适应 CSS 变量，供支持 CSS 变量的主窗/悬浮窗内联样式使用 */
+export const PRIORITY_CSS_VAR: Record<number, string> = {
+  0: 'var(--priority-0)',
+  1: 'var(--priority-1)',
+  2: 'var(--priority-2)',
+  3: 'var(--priority-3)',
+  4: 'var(--priority-4)',
+};
+
+/** 静态色值：仅用于不挂载主题类的独立桌面便签皮肤（minimal / paper） */
 export const PRIORITY_HEX: Record<number, string> = {
   0: '#8C8B85',
-  1: '#46688A',
-  2: '#9A7228',
-  3: '#A86424',
-  4: '#B83B3B',
+  1: '#3E638A',
+  2: '#8C641D',
+  3: '#A85B1C',
+  4: '#B8373B',
+};
+
+/** 深色/玻璃独立桌面便签皮肤用的高亮优先级色值 */
+export const PRIORITY_HEX_DARK: Record<number, string> = {
+  0: '#9BA7C4',
+  1: '#94C0FA',
+  2: '#EBC070',
+  3: '#F2A56B',
+  4: '#FB949C',
 };
 
 export function getPriorityLabels(): Record<number, string> {

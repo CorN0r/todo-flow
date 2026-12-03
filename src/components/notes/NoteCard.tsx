@@ -6,7 +6,7 @@ import type { TagWithCount } from '../../types/tag';
 import type { NoteStyle } from '../../types/note';
 import { useTags } from '../../hooks/useTags';
 import { useUpdateTask } from '../../hooks/useTasks';
-import { PRIORITY_HEX } from '../../lib/priority';
+import { PRIORITY_HEX, PRIORITY_HEX_DARK } from '../../lib/priority';
 import { formatCountdown } from '../../lib/noteCountdown';
 import { getSubtaskProgress } from '../../lib/subtask';
 import { cn } from '../../lib/cn';
@@ -194,7 +194,8 @@ export function NoteCard({ task, children, style, alwaysOnTop, collapsed, onTogg
   const tagMap = useMemo(() => new Map((tags || []).map((t) => [t.id, t])), [tags]);
   const taskTags = (task.tag_ids || []).map((id) => tagMap.get(id)).filter((t): t is TagWithCount => !!t);
 
-  const priorityColor = PRIORITY_HEX[task.priority] ?? PRIORITY_HEX[0];
+  const priorityPalette = style === 'glass' ? PRIORITY_HEX_DARK : PRIORITY_HEX;
+  const priorityColor = priorityPalette[task.priority] ?? priorityPalette[0];
   const activeChildren = children.filter((c) => !c.is_abandoned);
   const subtaskProgress = getSubtaskProgress(children);
   const total = subtaskProgress.total;
