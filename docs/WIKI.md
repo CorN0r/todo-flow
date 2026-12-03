@@ -2,7 +2,7 @@
 
 > 原生轻量 · 本地优先 · 自然语言快录 · 五维任务视图 · 桌面悬浮三态与便签 · 番茄专注 · 自带 Key AI 助手 · MCP Agent 集成
 
-[![Latest Release](https://img.shields.io/badge/release-v0.10.1-blue)](https://gitcode.com/CorN0r/todo-flow/releases)
+[![Latest Release](https://img.shields.io/badge/release-v0.11.0-blue)](https://github.com/CorN0r/todo-flow/releases)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://gitcode.com/CorN0r/todo-flow/blob/main/LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%2064--bit-lightgrey)](https://gitcode.com/CorN0r/todo-flow)
 
@@ -35,9 +35,8 @@
 ### 安装与运行要求
 
 - **操作系统**：Windows 10 / 11（64 位）
-- **最新安装包**：前往 [Releases 页面](https://gitcode.com/CorN0r/todo-flow/releases) 下载 `TodoFlow_0.10.1_x64-setup.exe`（NSIS 安装器，自 v0.8.0 起收敛为单 NSIS 分发包）
+- **最新安装包**：前往 [GitHub Releases](https://github.com/CorN0r/todo-flow/releases) 或 [GitCode Releases](https://gitcode.com/CorN0r/todo-flow/releases) 下载 `TodoFlow_0.11.0_x64-setup.exe`（NSIS 安装器，自 v0.8.0 起收敛为单 NSIS 分发包）
 - 安装后会在桌面与开始菜单创建快捷方式，同目录自动附带 `todoflow-mcp.exe`（Agent MCP 服务器与 CLI 工具）
-- 如需体验主线尚未打包的最新功能，可通过仓库源码执行 `npm install && npm run tauri dev` 或 `npm run tauri build` 本地运行与构建
 
 ### 30 秒创建你的第一条任务
 
@@ -471,8 +470,8 @@ todoflow-mcp --profile 个人 add "预约牙医"
 
 | 版本 | 日期 | 主要更新 |
 |------|------|----------|
-| **Unreleased（主线开发中）** | 2026-12 | 四阶段模块化自然语言快录与行内高亮（全视图接入）、周期提醒顺延；子任务全面升级（一步填描述、全视图一致化、便签按需添加、转为独立任务、周期继承、计划/日历协同）；桌面悬浮窗黄金三态（悬浮球/侧边抽屉/聚焦条、番茄胶囊融合、Pin 常驻、Win32 原子定位）；Windows 桌面便签底层级管理（常驻桌面层、免抢焦点、防最小化）；数据面板四页签重构与严格统计口径、打通回顾页返回联动；日历升级（待排期抽屉、重复虚影、7 天拖放条、2027 节假日）；计划工作区重构（更远窗口、7 天负荷条、逾期收容、今日一键同步撤销）；看板（折叠绘卷/双卷对照/四维分组/列内快添）与四象限（0/3/7 天紧急窗口/智能跨区拖拽）；我的一天统一规划栏与右侧规划抽屉；任务详情固定顶壳与折叠富文本；便签墙和纸胶带重构；统一日期时间面板；习惯 21 日脉冲条；AI 模型一键按序三项验证；六套主题 WCAG AA 语义配色与 PageShell 四级静谧滚动条 |
-| **v0.10.1** | 2026-11-28 | 修复便签墙展开详情里的标签选择菜单被详情层遮挡的问题 |
+| **v0.11.0** | 2026-12-03 | 四阶段模块化自然语言快录与行内高亮（全视图接入）、周期提醒顺延；子任务全面升级（一步填描述、全视图一致化、便签按需添加、转为独立任务、周期继承、计划/日历协同）；桌面悬浮窗黄金三态（悬浮球/侧边抽屉/聚焦条、番茄胶囊融合、Pin 常驻、Win32 原子定位）；Windows 桌面便签底层级管理（常驻桌面层、免抢焦点、防最小化）；数据面板四页签重构与严格统计口径、打通回顾页返回联动；日历升级（待排期抽屉、重复虚影、7 天拖放条、2027 节假日）；计划工作区重构（更远窗口、7 天负荷条、逾期收容、今日一键同步撤销）；看板（折叠绘卷/双卷对照/四维分组/列内快添）与四象限（0/3/7 天紧急窗口/智能跨区拖拽）；我的一天统一规划栏与右侧规划抽屉；任务详情固定顶壳与折叠富文本；便签墙和纸胶带重构；统一日期时间面板；习惯 21 日脉冲条；AI 模型一键按序三项验证；六套主题 WCAG AA 语义配色与 PageShell 四级静谧滚动条 |
+| v0.10.1 | 2026-11-28 | 修复便签墙展开详情里的标签选择菜单被详情层遮挡的问题 |
 | v0.10.0 | 2026-11-27 | 侧边栏精简重构、新增「计划」聚合页、看板与四象限移至页头全局视图、设置页双栏分组与「关于」页、悬浮球大小调节、AI 建议面板紧凑化、修复玻璃浮层透底与升级时 `todoflow-mcp.exe` 占用卡死等问题 |
 | v0.9.0 | 2026-11-25 | 多工作区系统、预览勾选式「从备份找回」、MCP `--profile` 工作区定位、修复切换任务时详情串台 |
 | v0.8.1 | 2026-11-22 | 修复 Agent 创建任务的纯文本描述在详情不显示的问题；微调 AI 面板字号 |

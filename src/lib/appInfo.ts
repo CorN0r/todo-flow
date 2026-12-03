@@ -3,7 +3,7 @@ import { open as openExternal } from '@tauri-apps/plugin-shell';
 
 export const APP_META = {
   name: 'TodoFlow',
-  fallbackVersion: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.10.0',
+  fallbackVersion: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.11.0',
   identifier: 'com.todoflow.desktop',
   tagline: '面向 Windows 的本地优先待办事项与专注管理应用',
   license: 'MIT License',
