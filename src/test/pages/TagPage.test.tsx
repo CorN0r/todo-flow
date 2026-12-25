@@ -36,7 +36,7 @@ describe('TagPage', () => {
     mockTasks.isLoading = false;
     mockTasks.isError = false;
     mockTags.data = [{ id: 't1', name: 'Work', color: '#ff0000', icon: 'tag', sort_order: 0 }];
-    useUIStore.setState({ taskStatusFilter: 'all', selectedTaskId: null, selectedTaskIds: new Set() });
+    useUIStore.setState({ taskStatusFilter: 'all', taskStatusFilterScope: null, taskStatusFiltersByScope: {}, lastStatusOverrideKey: null, selectedTaskId: null, selectedTaskIds: new Set() });
   });
 
   it('shows loading skeleton', () => {

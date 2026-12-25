@@ -495,6 +495,31 @@ export async function aiApplyBreakdown(
   });
 }
 
+export async function aiGenerateIntake(
+  input: import('../domain/models/ai').GenerateIntakeInput,
+): Promise<import('../domain/models/ai').IntakeProposal> {
+  return invoke('ai_generate_intake', {
+    raw_text: input.rawText ?? null,
+    documents: input.documents ?? null,
+    images: input.images ?? null,
+    user_note: input.userNote ?? null,
+    model_entry_id: input.modelEntryId ?? null,
+    request_id: input.requestId ?? null,
+  });
+}
+
+export async function aiApplyIntake(
+  proposalId: string,
+  operationId: string,
+  tasks: import('../domain/models/ai').IntakeTaskItem[],
+): Promise<import('../domain/models/ai').ApplyIntakeResult> {
+  return invoke('ai_apply_intake', {
+    proposal_id: proposalId,
+    operation_id: operationId,
+    tasks,
+  });
+}
+
 export async function aiListInvocations(limit?: number): Promise<AiInvocationSummary[]> {
   return invoke('ai_list_invocations', { limit: limit ?? null });
 }

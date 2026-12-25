@@ -36,6 +36,9 @@ describe('task status filtering', () => {
       buildTask({ id: 'child', parent_task_id: 'active' }),
     ];
 
+    expect(filterTasksByStatus(tasks, 'open', TODAY).map((task) => task.id)).toEqual([
+      'active', 'suspended',
+    ]);
     expect(filterTasksByStatus(tasks, 'all', TODAY).map((task) => task.id)).toEqual([
       'active', 'completed', 'suspended', 'abandoned',
     ]);
@@ -60,6 +63,7 @@ describe('task status filtering', () => {
     ];
 
     expect(getTaskStatusCounts(tasks, TODAY)).toEqual({
+      open: 2,
       all: 4,
       active: 1,
       completed: 1,

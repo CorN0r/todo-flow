@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { SortMode } from '../components/shared/PageTitle';
 import type { PlannedRange } from '../lib/dateRanges';
-import type { TaskStatusFilter } from '../lib/taskStatusFilter';
+import { DEFAULT_TASK_STATUS_FILTER, type TaskStatusFilter } from '../lib/taskStatusFilter';
 
 type Theme = 'light' | 'dark' | 'system' | 'glass' | 'warm' | 'lumina';
 
@@ -45,6 +45,10 @@ interface UIState {
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
 
+  aiIntakeOpen: boolean;
+  openAiIntake: (initialText?: string) => void;
+  closeAiIntake: () => void;
+
   theme: Theme;
   setTheme: (theme: Theme) => void;
   resolvedTheme: 'light' | 'dark';
@@ -53,7 +57,15 @@ interface UIState {
   setSortMode: (mode: SortMode) => void;
 
   taskStatusFilter: TaskStatusFilter;
+  taskStatusFilterScope: string | null;
+  taskStatusFiltersByScope: Record<string, TaskStatusFilter>;
+  lastStatusOverrideKey: string | null;
   setTaskStatusFilter: (filter: TaskStatusFilter) => void;
+  activateTaskStatusFilterScope: (
+    scope: string,
+    overrideFilter?: TaskStatusFilter,
+    overrideKey?: string,
+  ) => void;
 
   // 侧边栏“计划”指向的范围:只在本次会话内记住,重启后回到默认
   lastPlannedRange: PlannedRange;
@@ -82,6 +94,12 @@ interface UIState {
   exitSelectionMode: () => void;
   toggleTaskSelection: (id: string) => void;
   selectAllTasks: (ids: string[]) => void;
+
+  // 可视化整理模式：临时专注态，不持久化，退出或切路由自动归位
+  organizeMode: boolean;
+  sidebarOpenBeforeOrganize: boolean | null;
+  enterOrganizeMode: () => void;
+  exitOrganizeMode: () => void;
 }
 
 function getResolvedTheme(theme: Theme): 'light' | 'dark' {
@@ -95,8 +113,14 @@ function getResolvedTheme(theme: Theme): 'light' | 'dark' {
 
 export const useUIStore = create<UIState>((set, get) => ({
   sidebarOpen: true,
-  toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-  setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  toggleSidebar: () => set((s) => ({
+    sidebarOpen: !s.sidebarOpen,
+    ...(s.organizeMode ? { sidebarOpenBeforeOrganize: null } : {}),
+  })),
+  setSidebarOpen: (open) => set((s) => ({
+    sidebarOpen: open,
+    ...(s.organizeMode ? { sidebarOpenBeforeOrganize: null } : {}),
+  })),
 
   selectedTaskId: null,
   setSelectedTaskId: (id) => set({ selectedTaskId: id }),
@@ -110,6 +134,19 @@ export const useUIStore = create<UIState>((set, get) => ({
   commandPaletteOpen: false,
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
 
+  aiIntakeOpen: false,
+  openAiIntake: (initialText) => {
+    if (initialText && initialText.trim()) {
+      void import('./intakeStore').then(({ useIntakeStore }) => {
+        const cur = useIntakeStore.getState().rawText;
+        const next = cur.trim() ? `${cur.trim()}\n\n${initialText.trim()}` : initialText.trim();
+        useIntakeStore.getState().setRawText(next);
+      });
+    }
+    set({ aiIntakeOpen: true, commandPaletteOpen: false });
+  },
+  closeAiIntake: () => set({ aiIntakeOpen: false }),
+
   theme: (localStorage.getItem('theme') as Theme) || 'system',
   setTheme: (theme) => { localStorage.setItem('theme', theme); set({ theme, resolvedTheme: getResolvedTheme(theme) }); },
   resolvedTheme: getResolvedTheme((localStorage.getItem('theme') as Theme) || 'system'),
@@ -117,8 +154,56 @@ export const useUIStore = create<UIState>((set, get) => ({
   sortMode: 'manual',
   setSortMode: (sortMode) => set({ sortMode }),
 
-  taskStatusFilter: 'all',
-  setTaskStatusFilter: (taskStatusFilter) => set({ taskStatusFilter }),
+  taskStatusFilter: DEFAULT_TASK_STATUS_FILTER,
+  taskStatusFilterScope: null,
+  taskStatusFiltersByScope: {},
+  lastStatusOverrideKey: null,
+  setTaskStatusFilter: (taskStatusFilter) => set((s) => ({
+    taskStatusFilter,
+    ...(s.taskStatusFilterScope
+      ? {
+          taskStatusFiltersByScope: {
+            ...s.taskStatusFiltersByScope,
+            [s.taskStatusFilterScope]: taskStatusFilter,
+          },
+        }
+      : {}),
+  })),
+  activateTaskStatusFilterScope: (scope, overrideFilter, overrideKey) => set((s) => {
+    const nextOverrideKey = overrideKey ?? s.lastStatusOverrideKey;
+    if (overrideFilter) {
+      return {
+        taskStatusFilterScope: scope,
+        taskStatusFilter: overrideFilter,
+        taskStatusFiltersByScope: {
+          ...s.taskStatusFiltersByScope,
+          [scope]: overrideFilter,
+        },
+        lastStatusOverrideKey: nextOverrideKey,
+      };
+    }
+    if (s.taskStatusFilterScope === scope) {
+      if (s.taskStatusFiltersByScope[scope] === s.taskStatusFilter) return {};
+      return {
+        taskStatusFiltersByScope: {
+          ...s.taskStatusFiltersByScope,
+          [scope]: s.taskStatusFilter,
+        },
+      };
+    }
+    const nextFilter = s.taskStatusFilterScope === null
+      ? s.taskStatusFilter
+      : (s.taskStatusFiltersByScope[scope] ?? DEFAULT_TASK_STATUS_FILTER);
+    return {
+      taskStatusFilterScope: scope,
+      taskStatusFilter: nextFilter,
+      taskStatusFiltersByScope: {
+        ...s.taskStatusFiltersByScope,
+        [scope]: nextFilter,
+      },
+      lastStatusOverrideKey: nextOverrideKey,
+    };
+  }),
 
   lastPlannedRange: 'this-week',
   setLastPlannedRange: (lastPlannedRange) => set({ lastPlannedRange }),
@@ -129,6 +214,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     if (get().taskViewMode === 'unified' && taskViewMode !== 'unified') get().setSelectedTaskId(null);
     // 看板与四象限没有批量选择
     if (taskViewMode === 'kanban' || taskViewMode === 'matrix') get().exitSelectionMode();
+    if (get().organizeMode) get().exitOrganizeMode();
     localStorage.setItem('taskViewMode', taskViewMode);
     set({ taskViewMode });
   },
@@ -162,7 +248,16 @@ export const useUIStore = create<UIState>((set, get) => ({
   enterSelectionMode: (taskId) => set((s) => {
     const next = new Set(s.selectedTaskIds);
     if (taskId) next.add(taskId);
-    return { selectionMode: true, selectedTaskIds: next };
+    const restoredSidebar = s.organizeMode && s.sidebarOpenBeforeOrganize !== null
+      ? s.sidebarOpenBeforeOrganize
+      : s.sidebarOpen;
+    return {
+      selectionMode: true,
+      organizeMode: false,
+      sidebarOpen: restoredSidebar,
+      sidebarOpenBeforeOrganize: null,
+      selectedTaskIds: next,
+    };
   }),
   exitSelectionMode: () => set({ selectionMode: false, selectedTaskIds: new Set() }),
   toggleTaskSelection: (id) => set((s) => {
@@ -184,4 +279,21 @@ export const useUIStore = create<UIState>((set, get) => ({
     }
     return { selectedTaskIds: next };
   }),
+
+  organizeMode: false,
+  sidebarOpenBeforeOrganize: null,
+  enterOrganizeMode: () => set((s) => ({
+    organizeMode: true,
+    sidebarOpenBeforeOrganize: s.organizeMode ? s.sidebarOpenBeforeOrganize : s.sidebarOpen,
+    sidebarOpen: false,
+    selectionMode: false,
+    selectedTaskIds: new Set(),
+    showQuickAdd: false,
+    selectedTaskId: null,
+  })),
+  exitOrganizeMode: () => set((s) => ({
+    organizeMode: false,
+    sidebarOpen: s.sidebarOpenBeforeOrganize ?? s.sidebarOpen,
+    sidebarOpenBeforeOrganize: null,
+  })),
 }));

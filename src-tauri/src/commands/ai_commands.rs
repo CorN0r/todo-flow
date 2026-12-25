@@ -1305,3 +1305,272 @@ pub async fn ai_generate_review(
 
     outcome
 }
+
+// ---------- AI 任务收集与智能整理 (AI Intake) ----------
+
+#[derive(serde::Serialize)]
+pub struct IntakeProposalDto {
+    pub proposal_id: String,
+    pub request_id: String,
+    pub model_snapshot: String,
+    pub assumptions: Vec<String>,
+    pub tasks: Vec<crate::ai::intake::IntakeTaskItem>,
+    pub used_stream: bool,
+    pub json_fallback: bool,
+    pub stripped_inline_images: usize,
+}
+
+#[tauri::command(rename_all = "snake_case")]
+#[allow(clippy::too_many_arguments)]
+pub async fn ai_generate_intake(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    raw_text: Option<String>,
+    documents: Option<Vec<crate::ai::intake::IntakeDocumentInput>>,
+    images: Option<Vec<crate::ai::intake::IntakeImageInput>>,
+    user_note: Option<String>,
+    model_entry_id: Option<String>,
+    request_id: Option<String>,
+) -> Result<IntakeProposalDto, AiError> {
+    use crate::ai::adapter::FinishReason;
+    use crate::ai::intake::{self, StoredIntakeProposal};
+
+    let (today_local, weekday_cn) = intake::today_local_with_weekday();
+
+    let ctx = intake::prepare_context(
+        raw_text.as_deref().unwrap_or(""),
+        documents.unwrap_or_default(),
+        images.unwrap_or_default(),
+        user_note.as_deref().unwrap_or(""),
+        today_local,
+        weekday_cn,
+    )?;
+
+    // ---- 短临界区:取目标/默认模型、登记单飞 ----
+    let (connection, model, use_stream) = {
+        let conn = state.db()?;
+
+        let chosen_model_id = match model_entry_id.as_deref().map(str::trim) {
+            Some(id) if !id.is_empty() => id.to_string(),
+            _ => config_repo::get_default_model_id(&conn)?.ok_or_else(|| {
+                AiError::new(
+                    AiErrorCode::ConfigMissing,
+                    "尚未设置默认模型,请先到设置 → AI 模型完成配置",
+                )
+            })?,
+        };
+        let model = config_repo::get_model(&conn, &chosen_model_id)?.ok_or_else(|| {
+            AiError::new(AiErrorCode::ConfigMissing, "所选模型已不存在,请重新选择")
+        })?;
+        let connection = config_repo::get_connection(&conn, &model.connection_id)?.ok_or_else(|| {
+            AiError::new(AiErrorCode::ConfigMissing, "所选模型所属连接已不存在")
+        })?;
+        if !connection.enabled {
+            return Err(AiError::new(
+                AiErrorCode::Validation,
+                "所选模型所属连接已停用",
+            ));
+        }
+
+        let use_stream = config_repo::latest_verifications(&conn, &model.id)?
+            .iter()
+            .any(|v| v.kind == "stream" && v.status == "passed");
+
+        {
+            let mut active = state
+                .ai_runtime
+                .active_intake
+                .lock()
+                .map_err(|_| AiError::new(AiErrorCode::Internal, "内部状态锁失败"))?;
+            if *active {
+                return Err(AiError::new(
+                    AiErrorCode::Validation,
+                    "已有 AI 任务整理正在进行中,请稍候或先取消",
+                ));
+            }
+            *active = true;
+        }
+
+        (connection, model, use_stream)
+    }; // ---- 数据库锁已释放 ----
+
+    let started = std::time::Instant::now();
+    let snapshot = format!("{} ({})", connection.name, model.model_id);
+    let has_images = !ctx.images.is_empty();
+
+    let outcome = async {
+        let api_key = credential_store()
+            .get(&connection.id)?
+            .filter(|k| !k.trim().is_empty())
+            .ok_or_else(|| {
+                AiError::new(AiErrorCode::CredentialUnavailable, "该连接尚未配置 API Key")
+            })?;
+
+        let req_id = request_id
+            .filter(|r| {
+                !r.is_empty()
+                    && r.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            })
+            .unwrap_or_else(|| format!("intake-{}", uuid::Uuid::new_v4()));
+
+        let mut request = intake::build_intake_request(&model.model_id, &ctx, use_stream);
+        let (result, json_fallback) = match state
+            .ai_runtime
+            .execute_chat(Some(&app), &req_id, &connection, &api_key, &request)
+            .await
+        {
+            Ok(r) => (r, false),
+            Err(e) if e.code == AiErrorCode::InvalidFormat => {
+                request.json_mode = false;
+                match state
+                    .ai_runtime
+                    .execute_chat(Some(&app), &req_id, &connection, &api_key, &request)
+                    .await
+                {
+                    Ok(retry) => (retry, true),
+                    Err(e2) if has_images && e2.code == AiErrorCode::InvalidFormat => {
+                        return Err(AiError::new(
+                            AiErrorCode::Unsupported,
+                            "当前模型可能不支持图片输入，请在弹窗顶部切换支持视觉的模型，或移除图片后重试",
+                        )
+                        .with_detail(e2.detail.unwrap_or(e2.message)));
+                    }
+                    Err(e2) => return Err(e2),
+                }
+            }
+            Err(e) => return Err(e),
+        };
+
+        if result.finish_reason != FinishReason::Stop {
+            return Err(AiError::new(
+                AiErrorCode::OutputTruncated,
+                "整理结果被截断,未产出可用任务,请尝试缩减输入内容后重试",
+            ));
+        }
+
+        let mut output = intake::parse_and_validate(&result.text)?;
+        if ctx.stripped_inline_images > 0 && output.assumptions.len() < intake::MAX_ASSUMPTIONS {
+            output.assumptions.push(format!(
+                "已自动略去文档中 {} 处内嵌图片数据(如需识别请通过图片区直接添加)",
+                ctx.stripped_inline_images
+            ));
+        }
+
+        Ok::<(intake::IntakeOutput, String, bool, Option<crate::ai::adapter::ChatUsage>), AiError>(
+            (output, req_id, json_fallback, result.usage),
+        )
+    }
+    .await;
+
+    // 单飞解除(所有路径)
+    if let Ok(mut active) = state.ai_runtime.active_intake.lock() {
+        *active = false;
+    }
+
+    match outcome {
+        Ok((output, req_id, json_fallback, usage)) => {
+            let proposal_id = uuid::Uuid::new_v4().to_string();
+            let stored = StoredIntakeProposal {
+                proposal_id: proposal_id.clone(),
+                model_snapshot: snapshot.clone(),
+                created_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+                output: output.clone(),
+            };
+            if let Ok(mut proposals) = state.ai_runtime.intake_proposals.lock() {
+                proposals.clear();
+                proposals.insert(proposal_id.clone(), stored);
+            }
+            {
+                let conn = state.db()?;
+                crate::ai::diagnostics::record_invocation(
+                    &conn,
+                    "intake",
+                    Some(&model.id),
+                    &snapshot,
+                    "success",
+                    None,
+                    Some(started.elapsed().as_millis() as i64),
+                    usage.as_ref(),
+                )?;
+            }
+            Ok(IntakeProposalDto {
+                proposal_id,
+                request_id: req_id,
+                model_snapshot: snapshot,
+                assumptions: output.assumptions,
+                tasks: output.tasks,
+                used_stream: use_stream,
+                json_fallback,
+                stripped_inline_images: ctx.stripped_inline_images,
+            })
+        }
+        Err(e) => {
+            if let Ok(conn) = state.db() {
+                let code = serde_json::to_value(&e.code)
+                    .unwrap_or_default()
+                    .to_string()
+                    .trim_matches('"')
+                    .to_string();
+                let _ = crate::ai::diagnostics::record_invocation(
+                    &conn,
+                    "intake",
+                    Some(&model.id),
+                    &snapshot,
+                    if e.code == AiErrorCode::Cancelled {
+                        "cancelled"
+                    } else {
+                        "failed"
+                    },
+                    Some(&code),
+                    Some(started.elapsed().as_millis() as i64),
+                    None,
+                );
+            }
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn ai_apply_intake(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    proposal_id: String,
+    operation_id: String,
+    tasks: Vec<crate::ai::intake::IntakeTaskItem>,
+) -> Result<crate::ai::intake_apply::ApplyIntakeResult, AiError> {
+    use crate::ai::intake_apply::apply_intake_tasks;
+
+    if operation_id.trim().is_empty() {
+        return Err(AiError::new(AiErrorCode::Validation, "操作标识不能为空"));
+    }
+    let proposal = {
+        let proposals = state
+            .ai_runtime
+            .intake_proposals
+            .lock()
+            .map_err(|_| AiError::new(AiErrorCode::Internal, "内部状态锁失败"))?;
+        proposals.get(&proposal_id).cloned().ok_or_else(|| {
+            AiError::new(
+                AiErrorCode::ApplyConflict,
+                "预览已过期(应用已重启或已被新结果替换),请重新生成",
+            )
+        })?
+    };
+
+    let result = {
+        let conn = state.db()?;
+        apply_intake_tasks(&conn, &proposal, operation_id.trim(), &tasks)?
+    };
+
+    if result.already_applied || !result.created_root_ids.is_empty() {
+        if let Ok(mut proposals) = state.ai_runtime.intake_proposals.lock() {
+            proposals.remove(&proposal_id);
+        }
+    }
+    if !result.already_applied {
+        let _ = app.emit("task-changed", ());
+    }
+    Ok(result)
+}

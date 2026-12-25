@@ -34,14 +34,15 @@ export function TaskDetailPanel() {
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
   const theme = useUIStore((s) => s.theme);
   const taskViewMode = useUIStore((s) => s.taskViewMode);
+  const organizeMode = useUIStore((s) => s.organizeMode);
   const isGlass = theme === 'glass';
   // 一体式视图仅在任务清单类页面（我的一天 / 计划 / 全部任务 / 标签页）内联右侧详情；
-  // 在日历、数据面板、搜索等页面仍应正常弹出侧边详情面板
+  // 整理模式下或在日历、数据面板、搜索等页面仍应正常弹出侧边详情面板
   const isUnifiedHostRoute =
     location.pathname === '/myday' ||
     location.pathname.startsWith('/date/') ||
     location.pathname.startsWith('/tag/');
-  const isOpen = !!selectedTaskId && !(taskViewMode === 'unified' && isUnifiedHostRoute);
+  const isOpen = !!selectedTaskId && !(taskViewMode === 'unified' && isUnifiedHostRoute && !organizeMode);
 
   const [width, setWidth] = useState(() => getSavedWidth());
   const draggingRef = useRef(false);

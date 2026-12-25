@@ -76,7 +76,7 @@ function SortableTagItem({ tag, onEdit, onDelete, onAddChild }: {
         ref={setNodeRef}
         {...attributes}
         {...listeners}
-        style={{ transform: CSS.Transform.toString(transform), transition }}
+        style={{ transform: CSS.Translate.toString(transform), transition }}
         className={cn('relative group/tag cursor-grab active:cursor-grabbing', isDragging && 'opacity-50 z-50', dragOver && 'ring-1 ring-[var(--line-strong)] bg-[var(--surface-active)] rounded-lg')}
         onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}

@@ -432,8 +432,19 @@ pub fn update(conn: &Connection, id: &str, req: UpdateTaskRequest) -> Result<Tas
                     "Maximum subtask depth is 2 levels".to_string(),
                 ));
             }
+            if has_active_children(&tx, id)? {
+                return Err(AppError::Validation(
+                    "Maximum subtask depth is 2 levels".to_string(),
+                ));
+            }
             Some(new_parent.clone())
         }
+    };
+
+    let sort_order = if parent_task_id != existing_parent_task_id {
+        next_sort_order_for_parent(&tx, parent_task_id.as_deref())?
+    } else {
+        existing.sort_order
     };
 
     // Handle recurrence: if just completed and has recurrence, create next occurrence
@@ -543,7 +554,7 @@ pub fn update(conn: &Connection, id: &str, req: UpdateTaskRequest) -> Result<Tas
         "UPDATE tasks SET title = ?1, description = ?2, is_completed = ?3, priority = ?4,
          due_date = ?5, parent_task_id = ?6, reminder = ?7, recurrence = ?8,
          my_day_date = ?9, is_suspended = ?10, is_abandoned = ?11,
-         is_pinned = ?15,
+         is_pinned = ?15, sort_order = ?16,
          reminded = CASE WHEN ?13 THEN 0 ELSE reminded END,
          updated_at = ?14 WHERE id = ?12",
         rusqlite::params![
@@ -562,6 +573,7 @@ pub fn update(conn: &Connection, id: &str, req: UpdateTaskRequest) -> Result<Tas
             reminder_changed,
             now,
             is_pinned as i32,
+            sort_order,
         ],
     )?;
 
@@ -650,6 +662,44 @@ pub fn delete(conn: &Connection, id: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+fn has_active_children(conn: &Connection, task_id: &str) -> Result<bool, AppError> {
+    let exists: i32 = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM tasks WHERE parent_task_id = ?1 AND deleted_at IS NULL)",
+        rusqlite::params![task_id],
+        |row| row.get(0),
+    )?;
+    Ok(exists != 0)
+}
+
+fn next_sort_order_for_parent(
+    conn: &Connection,
+    parent_task_id: Option<&str>,
+) -> Result<i32, AppError> {
+    let max: i32 = match parent_task_id {
+        Some(pid) => conn.query_row(
+            "SELECT COALESCE(MAX(sort_order), -1) FROM tasks WHERE parent_task_id = ?1 AND deleted_at IS NULL",
+            rusqlite::params![pid],
+            |row| row.get(0),
+        )?,
+        None => conn.query_row(
+            "SELECT COALESCE(MAX(sort_order), -1) FROM tasks WHERE parent_task_id IS NULL AND deleted_at IS NULL",
+            [],
+            |row| row.get(0),
+        )?,
+    };
+    Ok(max + 1)
+}
+
+fn active_child_ids(conn: &Connection, parent_id: &str) -> Result<Vec<String>, AppError> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM tasks WHERE parent_task_id = ?1 AND deleted_at IS NULL",
+    )?;
+    let ids = stmt
+        .query_map(rusqlite::params![parent_id], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(ids)
+}
+
 fn child_ids(conn: &Connection, parent_id: &str) -> Result<Vec<String>, AppError> {
     let mut stmt = conn.prepare("SELECT id FROM tasks WHERE parent_task_id = ?1")?;
     let ids = stmt
@@ -659,12 +709,39 @@ fn child_ids(conn: &Connection, parent_id: &str) -> Result<Vec<String>, AppError
 }
 
 pub fn reorder(conn: &Connection, items: Vec<ReorderItem>) -> Result<(), AppError> {
+    let pending_parents: std::collections::HashMap<&str, Option<&str>> = items
+        .iter()
+        .map(|item| (item.id.as_str(), item.parent_task_id.as_deref()))
+        .collect();
+
     for item in &items {
         if let Some(ref parent_id) = item.parent_task_id {
+            if parent_id == &item.id {
+                return Err(AppError::Validation(
+                    "Task cannot be its own parent".to_string(),
+                ));
+            }
             let parent = get_by_id(conn, parent_id)?.ok_or_else(|| {
                 AppError::NotFound(format!("Parent task {} not found", parent_id))
             })?;
-            if parent.parent_task_id.is_some() {
+            let parent_effective_parent = pending_parents
+                .get(parent_id.as_str())
+                .copied()
+                .unwrap_or(parent.parent_task_id.as_deref());
+            if parent_effective_parent.is_some() {
+                return Err(AppError::Validation(
+                    "Maximum subtask depth is 2 levels".to_string(),
+                ));
+            }
+            let existing_children = active_child_ids(conn, &item.id)?;
+            let still_has_child = existing_children.iter().any(|cid| {
+                let effective = pending_parents
+                    .get(cid.as_str())
+                    .copied()
+                    .unwrap_or(Some(item.id.as_str()));
+                effective == Some(item.id.as_str())
+            });
+            if still_has_child {
                 return Err(AppError::Validation(
                     "Maximum subtask depth is 2 levels".to_string(),
                 ));
@@ -1609,5 +1686,94 @@ mod tests {
         assert_eq!(child_rems.len(), 1);
         assert_eq!(child_rems[0].reminder_time, "2026-12-10 14:30");
         assert!(!child_rems[0].reminded);
+    }
+
+    #[test]
+    fn update_rejects_moving_parent_with_children_under_another_task() {
+        let conn = setup();
+        let parent_a = create(&conn, create_req("父任务 A", None)).unwrap();
+        let _child_a = create(&conn, create_req("A 的子任务", Some(parent_a.id.clone()))).unwrap();
+        let parent_b = create(&conn, create_req("父任务 B", None)).unwrap();
+
+        let err = update(
+            &conn,
+            &parent_a.id,
+            UpdateTaskRequest {
+                parent_task_id: Some(Some(parent_b.id.clone())),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
+    }
+
+    #[test]
+    fn update_recomputes_sort_order_when_moving_across_parents() {
+        let conn = setup();
+        let parent_a = create(&conn, create_req("父任务 A", None)).unwrap();
+        let child_a = create(&conn, create_req("待移动子任务", Some(parent_a.id.clone()))).unwrap();
+        let parent_b = create(&conn, create_req("父任务 B", None)).unwrap();
+        let _b1 = create(&conn, create_req("B1", Some(parent_b.id.clone()))).unwrap();
+        let _b2 = create(&conn, create_req("B2", Some(parent_b.id.clone()))).unwrap();
+
+        let moved = update(
+            &conn,
+            &child_a.id,
+            UpdateTaskRequest {
+                parent_task_id: Some(Some(parent_b.id.clone())),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(moved.parent_task_id.as_deref(), Some(parent_b.id.as_str()));
+        assert_eq!(moved.sort_order, 2);
+
+        let b_children = get_children(&conn, &parent_b.id).unwrap();
+        assert_eq!(b_children.len(), 3);
+        assert_eq!(b_children[2].id, child_a.id);
+    }
+
+    #[test]
+    fn reorder_allows_cross_parent_move_and_rejects_three_level_nesting() {
+        let conn = setup();
+        let parent_a = create(&conn, create_req("父任务 A", None)).unwrap();
+        let child_a = create(&conn, create_req("A 的子任务", Some(parent_a.id.clone()))).unwrap();
+        let parent_b = create(&conn, create_req("父任务 B", None)).unwrap();
+        let child_b = create(&conn, create_req("B 的子任务", Some(parent_b.id.clone()))).unwrap();
+
+        // 将 child_a 直接插入 parent_b 首位
+        reorder(
+            &conn,
+            vec![
+                ReorderItem {
+                    id: child_a.id.clone(),
+                    sort_order: 0,
+                    parent_task_id: Some(parent_b.id.clone()),
+                },
+                ReorderItem {
+                    id: child_b.id.clone(),
+                    sort_order: 1,
+                    parent_task_id: Some(parent_b.id.clone()),
+                },
+            ],
+        )
+        .unwrap();
+
+        let b_children = get_children(&conn, &parent_b.id).unwrap();
+        assert_eq!(b_children.len(), 2);
+        assert_eq!(b_children[0].id, child_a.id);
+        assert_eq!(b_children[1].id, child_b.id);
+
+        // 此时 parent_b 已有子任务，不能再被挂到 parent_a 下面
+        let err = reorder(
+            &conn,
+            vec![ReorderItem {
+                id: parent_b.id.clone(),
+                sort_order: 0,
+                parent_task_id: Some(parent_a.id.clone()),
+            }],
+        )
+        .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)));
     }
 }

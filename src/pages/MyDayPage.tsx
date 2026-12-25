@@ -1,8 +1,9 @@
-import { useMemo, useCallback, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { todayISO, subDays, format } from '../lib/date';
 import { useTasks, useToggleMyDay } from '../hooks/useTasks';
 import { useUIStore } from '../stores/uiStore';
 import { TaskViewBody } from '../components/tasks/TaskViewBody';
+import { OrganizeWorkspace } from '../components/tasks/OrganizeWorkspace';
 import { HideMyDayBadgeContext } from '../components/tasks/taskCardContext';
 import { isFlowTaskView } from '../lib/taskView';
 import { TaskQuickAdd } from '../components/tasks/TaskQuickAdd';
@@ -59,8 +60,9 @@ export function MyDayPage() {
   const setSortMode = useUIStore((s) => s.setSortMode);
   const taskViewMode = useUIStore((s) => s.taskViewMode);
   const setTaskViewMode = useUIStore((s) => s.setTaskViewMode);
-  const selectionMode = useUIStore((s) => s.selectionMode);
-  const exitSelection = useUIStore((s) => s.exitSelectionMode);
+  const organizeMode = useUIStore((s) => s.organizeMode);
+  const enterOrganizeMode = useUIStore((s) => s.enterOrganizeMode);
+  const exitOrganizeMode = useUIStore((s) => s.exitOrganizeMode);
   const showNewTask = useUIStore((s) => s.showQuickAdd);
   const setShowNewTask = useUIStore((s) => s.setShowQuickAdd);
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
@@ -108,8 +110,11 @@ export function MyDayPage() {
   }, [yesterdayList, suggestionList]);
   const { filteredTasks, statusCounts, statusFilter, setStatusFilter } = useDesktopTaskStatusFilter(
     topLevel,
-    today,
-    planningTaskIds,
+    {
+      today,
+      scope: 'myday',
+      extraDetailTaskIds: planningTaskIds,
+    },
   );
   const visibleSuggestions = expandSuggestions ? suggestionList : suggestionList.slice(0, SUGGESTION_COLLAPSED_COUNT);
 
@@ -128,15 +133,20 @@ export function MyDayPage() {
 
   const { scrollRef, scrolled, onScroll } = useScrollShadow();
 
-  const handleToggleSelection = useCallback(() => {
-    if (selectionMode) { exitSelection(); } else { useUIStore.getState().enterSelectionMode(); }
-  }, [selectionMode, exitSelection]);
-
   const addToMyDay = (task: { id: string; due_date?: string | null }) => toggleMyDay(task, true);
   const addAllToMyDay = (list: { id: string; due_date?: string | null }[]) => list.forEach((t) => toggleMyDay(t, true));
 
   if (isLoading) return <PageStateWrapper><LoadingSkeleton count={5} /></PageStateWrapper>;
   if (isError) return <PageStateWrapper><EmptyState icon={<AlertTriangle size={36} />} title="加载失败" description="请检查数据库连接后重试" /></PageStateWrapper>;
+
+  if (organizeMode) {
+    return (
+      <OrganizeWorkspace
+        contextLabel="我的一天"
+        onExit={exitOrganizeMode}
+      />
+    );
+  }
 
   const isList = taskViewMode === 'list';
   const isFlow = isFlowTaskView(taskViewMode);
@@ -386,8 +396,8 @@ export function MyDayPage() {
           sortMode={sortMode}
           onSortChange={setSortMode}
           onNewTask={() => setShowNewTask(true)}
-          selectionMode={selectionMode}
-          onToggleSelection={handleToggleSelection}
+          organizeMode={organizeMode}
+          onToggleOrganize={enterOrganizeMode}
           taskViewMode={taskViewMode}
           onViewChange={setTaskViewMode}
         />

@@ -15,14 +15,31 @@ pub enum ChatRole {
 pub struct ChatMessage {
     pub role: ChatRole,
     pub content: String,
+    /// 可选的 Base64 data URL 图片列表(仅在非空时以多模态 content 数组发送)。
+    pub image_data_urls: Vec<String>,
 }
 
 impl ChatMessage {
     pub fn system(content: impl Into<String>) -> Self {
-        Self { role: ChatRole::System, content: content.into() }
+        Self {
+            role: ChatRole::System,
+            content: content.into(),
+            image_data_urls: Vec::new(),
+        }
     }
     pub fn user(content: impl Into<String>) -> Self {
-        Self { role: ChatRole::User, content: content.into() }
+        Self {
+            role: ChatRole::User,
+            content: content.into(),
+            image_data_urls: Vec::new(),
+        }
+    }
+    pub fn user_with_images(content: impl Into<String>, image_data_urls: Vec<String>) -> Self {
+        Self {
+            role: ChatRole::User,
+            content: content.into(),
+            image_data_urls,
+        }
     }
 }
 
@@ -46,6 +63,10 @@ impl ChatRequest {
             max_tokens: None,
             json_mode: false,
         }
+    }
+
+    pub fn has_images(&self) -> bool {
+        self.messages.iter().any(|m| !m.image_data_urls.is_empty())
     }
 }
 

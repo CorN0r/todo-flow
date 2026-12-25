@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import type { Task } from '../../types/task';
 import type { Tag } from '../../types/tag';
 import { formatDate, isOverdue } from '../../lib/date';
-import { Calendar, Flag, Check, RotateCcw, Trash2, Copy, Sun, SunDim, Plus, ChevronRight, ChevronDown, X, PauseCircle, Play, XCircle, Pin, PinOff, Timer, Sparkles, AlignLeft, CornerDownRight } from 'lucide-react';
+import { Calendar, Flag, Check, CheckSquare, RotateCcw, Trash2, Copy, Sun, SunDim, Plus, ChevronRight, ChevronDown, X, PauseCircle, Play, XCircle, Pin, PinOff, Timer, Sparkles, AlignLeft, CornerDownRight, Pencil } from 'lucide-react';
 import { useUpdateTask, useDeleteTask, useCreateTask, useReorderTasks, useToggleMyDay } from '../../hooks/useTasks';
 import { useTags } from '../../hooks/useTags';
 import { useTaskNotes, useToggleTaskNote } from '../../hooks/useTaskNotes';
@@ -59,7 +59,7 @@ function SortableSubtaskRow({ child, onToggle, onDelete, onEditingChange }: {
     onEditingChange?.(editing);
   }, [onEditingChange]);
 
-  const style = { transform: CSS.Transform.toString(transform), transition };
+  const style = { transform: CSS.Translate.toString(transform), transition };
 
   return (
     <div
@@ -267,6 +267,7 @@ export function TaskCard({
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
   const selectionMode = useUIStore((s) => s.selectionMode);
   const selectedTaskIds = useUIStore((s) => s.selectedTaskIds);
+  const enterSelectionMode = useUIStore((s) => s.enterSelectionMode);
   const toggleTaskSelection = useUIStore((s) => s.toggleTaskSelection);
   const isSelected = selectedTaskIds.has(task.id);
   const isActiveDetail = selectedTaskId === task.id;
@@ -489,7 +490,7 @@ export function TaskCard({
   const handleToggleComplete = () => toggleParentCompletion(true);
 
   const handleStartEdit = (e: React.MouseEvent) => {
-    if (selectionMode) return;
+    if (selectionMode || e.ctrlKey || e.metaKey) return;
     e.stopPropagation();
     setEditTitleValue(task.title);
     setEditingTitle(true);
@@ -587,7 +588,22 @@ export function TaskCard({
           )}
 
           <div className="flex-1 flex items-center gap-3 min-w-0 cursor-pointer select-none"
-            onClick={() => { if (selectionMode) { toggleTaskSelection(task.id); } else { setSelectedTaskId(task.id); } }}
+            onClick={(e) => {
+              if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                if (selectionMode) {
+                  toggleTaskSelection(task.id);
+                } else {
+                  enterSelectionMode(task.id);
+                }
+                return;
+              }
+              if (selectionMode) {
+                toggleTaskSelection(task.id);
+              } else {
+                setSelectedTaskId(task.id);
+              }
+            }}
             role="button" tabIndex={0} draggable={!selectionMode && !editingTitle}
             onDragStart={(e) => { if (selectionMode || editingTitle) { e.preventDefault(); return; } e.dataTransfer.setData('text/plain', task.id); e.dataTransfer.effectAllowed = 'move'; }}
             onKeyDown={(e) => { if (e.key === 'Enter') setSelectedTaskId(task.id); }}>
@@ -600,9 +616,9 @@ export function TaskCard({
                     onKeyDown={handleEditKeyDown} onBlur={handleSaveEdit} onClick={(e) => e.stopPropagation()}
                     className="flex-1 min-w-[120px] text-[14px] font-medium px-1.5 py-0.5 rounded-md bg-[var(--surface-elevated)] border border-[var(--line-strong)] outline-none text-[var(--ink-primary)]" />
                 ) : (
-                  <span className="flex items-center gap-1.5 min-w-0" onClick={handleStartEdit} title="点击编辑标题">
+                  <span className="flex items-center gap-1.5 min-w-0" title={task.title}>
                     <span className={cn(
-                      'text-[14px] leading-[1.45] font-medium truncate cursor-text',
+                      'text-[14px] leading-[1.45] font-medium truncate',
                       isAbandoned && 'line-through text-[var(--ink-tertiary)]',
                       isSuspended && 'text-[var(--ink-tertiary)] italic',
                       task.is_completed && !isAbandoned && 'line-through text-[var(--ink-tertiary)] font-normal',
@@ -621,6 +637,21 @@ export function TaskCard({
                     <Sparkles size={10} strokeWidth={2} />
                     AI
                   </span>
+                )}
+                {!editingTitle && !selectionMode && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleStartEdit(e);
+                    }}
+                    title="编辑标题"
+                    aria-label={`编辑标题：${task.title}`}
+                    className="shrink-0 w-5 h-5 -ml-1 flex items-center justify-center rounded pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 text-[var(--ink-tertiary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-opacity cursor-pointer"
+                  >
+                    <Pencil size={12} />
+                  </button>
                 )}
               </div>
 
@@ -719,7 +750,10 @@ export function TaskCard({
 
         {/* Subtasks: Option A hairline checklist aligned beneath the title rail */}
         {(hasChildren || addingSubtask) && subtaskExpanded && (
-          <div className="ml-[30px] mt-2.5 pt-1 border-t border-[var(--line-hairline)] divide-y divide-[var(--line-subtask)]">
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="ml-[30px] mt-2.5 pt-1 border-t border-[var(--line-hairline)] divide-y divide-[var(--line-subtask)]"
+          >
             {visibleChildren.length > 0 && (
               <DndContext sensors={subtaskSensors} collisionDetection={closestCenter} onDragEnd={handleSubtaskDragEnd}>
                 <SortableContext items={visibleChildren.map((c) => c.id)} strategy={verticalListSortingStrategy}>
@@ -916,6 +950,11 @@ export function TaskCard({
                 setContextMenu(null);
               }} className={menuItemCls}>
                 <Copy size={14} className="text-[var(--ink-tertiary)]" /> 复制含子任务
+              </button>
+            )}
+            {!selectionMode && (
+              <button onClick={() => { enterSelectionMode(task.id); setContextMenu(null); }} className={menuItemCls}>
+                <CheckSquare size={14} className="text-[var(--ink-tertiary)]" /> 多选
               </button>
             )}
             <div className="border-t border-[var(--line-hairline)] mt-1 pt-1">

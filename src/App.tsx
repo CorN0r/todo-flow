@@ -15,6 +15,7 @@ import { PomodoroWidgetPage } from './pages/PomodoroWidgetPage';
 import { NotePage } from './pages/NotePage';
 import { ReminderAlertPage } from './pages/ReminderAlertPage';
 import { CommandPalette } from './components/shared/CommandPalette';
+import { AiIntakeDialog } from './components/ai/AiIntakeDialog';
 import { BulkActionBar } from './components/shared/BulkActionBar';
 import { OnboardingOverlay } from './components/shared/OnboardingOverlay';
 import { MobileApp } from './mobile/MobileApp';
@@ -124,6 +125,14 @@ function MainLayout() {
   const isWarm = theme === 'warm';
   const setShowQuickAdd = useUIStore((s) => s.setShowQuickAdd);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+
+  // 切换主导航页面时自动退出整理模式，防止跨页残留
+  useEffect(() => {
+    if (useUIStore.getState().organizeMode) {
+      useUIStore.getState().exitOrganizeMode();
+    }
+  }, [pathname]);
 
   useKeyboardShortcuts({
     onNewTask: () => setShowQuickAdd(true),
@@ -270,6 +279,7 @@ function MainLayout() {
         </div>
         <TaskDetailPanel />
         <ErrorBoundary><CommandPalette /></ErrorBoundary>
+        <ErrorBoundary><AiIntakeDialog /></ErrorBoundary>
         <ErrorBoundary><BulkActionBar /></ErrorBoundary>
         <ErrorBoundary><OnboardingOverlay /></ErrorBoundary>
       </div>

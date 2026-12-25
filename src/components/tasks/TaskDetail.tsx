@@ -302,7 +302,7 @@ function DetailSubtaskRow({
     if (editing) setTitleEditing(false);
   }, []);
 
-  const style = { transform: CSS.Transform.toString(transform), transition };
+  const style = { transform: CSS.Translate.toString(transform), transition };
 
   return (
     <div

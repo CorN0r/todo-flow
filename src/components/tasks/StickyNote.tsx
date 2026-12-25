@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { cn } from '../../lib/cn';
 import { toast } from 'sonner';
 import { formatDate, isOverdue, todayISO } from '../../lib/date';
-import { Flag, Calendar, Sun, Check, RotateCcw, Trash2, Copy, SunDim, PauseCircle, Play, XCircle, Pin } from 'lucide-react';
+import { Flag, Calendar, Sun, Check, CheckSquare, RotateCcw, Trash2, Copy, SunDim, PauseCircle, Play, XCircle, Pin } from 'lucide-react';
 import { priorityColors, priorityLabels } from '../../lib/priority';
 import { useUpdateTask, useDeleteTask, useCreateTask, useToggleMyDay } from '../../hooks/useTasks';
 import { useUIStore } from '../../stores/uiStore';
@@ -37,6 +37,7 @@ interface StickyNoteProps {
 export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps) {
   const selectionMode = useUIStore((s) => s.selectionMode);
   const selectedTaskIds = useUIStore((s) => s.selectedTaskIds);
+  const enterSelectionMode = useUIStore((s) => s.enterSelectionMode);
   const toggleTaskSelection = useUIStore((s) => s.toggleTaskSelection);
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
   const theme = useUIStore((s) => s.theme);
@@ -151,7 +152,12 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
 
   return (
     <div
-      onClick={() => {
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          if (selectionMode) { toggleTaskSelection(task.id); } else { enterSelectionMode(task.id); }
+          return;
+        }
         if (selectionMode) { toggleTaskSelection(task.id); return; }
         onExpand?.();
       }}
@@ -294,6 +300,11 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
             <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(task.title); toast.success('已复制标题'); setContextMenu(null); }} className={menuItemCls}>
               <Copy size={14} className="text-[var(--ink-tertiary)]" /> 复制标题
             </button>
+            {!selectionMode && (
+              <button onClick={(e) => { e.stopPropagation(); enterSelectionMode(task.id); setContextMenu(null); }} className={menuItemCls}>
+                <CheckSquare size={14} className="text-[var(--ink-tertiary)]" /> 多选
+              </button>
+            )}
             <div className="border-t border-[var(--line-hairline)] mt-1 pt-1">
               <button onClick={handleDeleteClick}
                 className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors">

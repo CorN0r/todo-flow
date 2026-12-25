@@ -1052,6 +1052,21 @@
     border-color: rgba(62, 53, 38, 0.12);
     box-shadow: var(--popover-shadow);
   }
+
+  @keyframes popoverOriginIn {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(-3px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+  .popover-enter {
+    transform-origin: top right;
+    animation: popoverOriginIn 150ms var(--ease-out);
+  }
 }
 
 /* ═══════════════════════════════════════════

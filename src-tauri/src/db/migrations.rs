@@ -2,7 +2,7 @@ use chrono::Local;
 use rusqlite::Connection;
 
 /// 当前应用最新的数据库结构版本(`user_version`)。文件校验据此拒绝来自更新版本的数据库。
-pub const LATEST_USER_VERSION: i32 = 19;
+pub const LATEST_USER_VERSION: i32 = 20;
 
 pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
     let current_version: i32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -483,7 +483,7 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
     // v19: 任务进展与日/周回顾(手写进展记录/本机状态事件/历史覆盖/周期回顾/保存回执;
     // 全部本机数据,不进同步系统;任务引用为逻辑关联,不阻止任务删除;
     // 不回填旧完成事件——基线覆盖行记录本机事实历史起点)
-    if current_version < LATEST_USER_VERSION {
+    if current_version < 19 {
         let today = Local::now().format("%Y-%m-%d").to_string();
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS task_progress_records (
@@ -570,6 +570,21 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
             "INSERT INTO task_history_coverage (kind, start_date, end_date, note)
              VALUES ('baseline', ?1, NULL, '本机状态事件自该日起可用')",
             rusqlite::params![today],
+        )?;
+        conn.pragma_update(None, "user_version", 19)?;
+    }
+
+    // v20: AI 任务收集与整理(AI Intake)专用采纳回执表(本机数据,不进同步系统,不存原始输入与图片)
+    if current_version < LATEST_USER_VERSION {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS ai_intake_apply_receipts (
+                operation_id TEXT PRIMARY KEY,
+                proposal_id  TEXT NOT NULL UNIQUE,
+                item_count   INTEGER NOT NULL,
+                content_hash TEXT NOT NULL,
+                result       TEXT NOT NULL,
+                created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+            );",
         )?;
         conn.pragma_update(None, "user_version", LATEST_USER_VERSION)?;
     }
@@ -710,7 +725,7 @@ mod tests {
         let version: i32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         assert_eq!(table_count(&conn, "task_tags"), 1);
         // 迁移:task-1 的 tag-1 已写入关联表
@@ -786,22 +801,25 @@ mod tests {
             )
             .unwrap();
         assert_eq!(baseline_kind, "baseline");
+
+        // v20: AI Intake 采纳回执表存在且为空
+        assert_eq!(table_count(&conn, "ai_intake_apply_receipts"), 0);
     }
 
     #[test]
-    fn fresh_database_reaches_v18_and_rerun_is_idempotent() {
+    fn fresh_database_reaches_latest_and_rerun_is_idempotent() {
         let conn = Connection::open_in_memory().unwrap();
         run(&conn).unwrap();
         let version: i32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
 
         // 重复迁移不改版本、不报错
         run(&conn).unwrap();
         let version: i32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 19);
+        assert_eq!(version, 20);
     }
 }

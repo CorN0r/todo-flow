@@ -2,17 +2,20 @@ import type { Task } from '../types/task';
 import { todayISO } from './date';
 
 export const TASK_STATUS_FILTERS = [
-  'all',
+  'open',
   'active',
-  'completed',
   'suspended',
+  'completed',
   'abandoned',
+  'all',
   'overdue',
 ] as const;
 
 export type TaskStatusFilter = (typeof TASK_STATUS_FILTERS)[number];
 export type TaskPrimaryStatus = 'active' | 'completed' | 'suspended' | 'abandoned';
 export type TaskStatusCounts = Record<TaskStatusFilter, number>;
+
+export const DEFAULT_TASK_STATUS_FILTER = 'open' as const satisfies TaskStatusFilter;
 
 export function classifyTaskStatus(task: Task): TaskPrimaryStatus {
   if (task.is_abandoned) return 'abandoned';
@@ -34,6 +37,10 @@ export function matchesTaskStatusFilter(
 ): boolean {
   if (task.is_archived || task.parent_task_id) return false;
   if (filter === 'all') return true;
+  if (filter === 'open') {
+    const status = classifyTaskStatus(task);
+    return status === 'active' || status === 'suspended';
+  }
   if (filter === 'overdue') return isTaskOverdueForStatus(task, today);
   return classifyTaskStatus(task) === filter;
 }
@@ -48,6 +55,7 @@ export function filterTasksByStatus(
 
 export function getTaskStatusCounts(tasks: Task[], today = todayISO()): TaskStatusCounts {
   const counts: TaskStatusCounts = {
+    open: 0,
     all: 0,
     active: 0,
     completed: 0,
@@ -61,6 +69,7 @@ export function getTaskStatusCounts(tasks: Task[], today = todayISO()): TaskStat
     counts.all += 1;
     const status = classifyTaskStatus(task);
     counts[status] += 1;
+    if (status === 'active' || status === 'suspended') counts.open += 1;
     if (isTaskOverdueForStatus(task, today)) counts.overdue += 1;
   }
 

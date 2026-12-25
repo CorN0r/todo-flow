@@ -60,6 +60,7 @@ vi.mock('../../stores/uiStore', () => ({
       setSelectableIds: vi.fn(),
       globalSubtasksExpanded: false,
       toggleGlobalSubtasksExpanded: vi.fn(),
+      openAiIntake: vi.fn(),
     };
     if (typeof selector === 'function') return selector(state);
     return state;

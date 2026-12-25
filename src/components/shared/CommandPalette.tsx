@@ -39,7 +39,7 @@ function formatRecShort(raw: string): string {
 
 export function CommandPalette() {
   const navigate = useNavigate();
-  const { commandPaletteOpen, setCommandPaletteOpen, sidebarOpen, toggleSidebar, lastPlannedRange, setTaskViewMode } = useUIStore();
+  const { commandPaletteOpen, setCommandPaletteOpen, openAiIntake, sidebarOpen, toggleSidebar, lastPlannedRange, setTaskViewMode } = useUIStore();
   const shortcutMap = useShortcutStore((s) => s.shortcutMap);
   const { setTheme } = useTheme();
   const createTask = useCreateTask();
@@ -87,8 +87,9 @@ export function CommandPalette() {
       { id: 'warm', label: '温暖石炭', icon: <Flame size={15} strokeWidth={1.75} />, action: () => setTheme('warm'), category: '视图' },
       { id: 'glass', label: '玻璃主题', icon: <Sparkles size={15} strokeWidth={1.75} />, action: () => setTheme('glass'), category: '视图' },
       { id: 'new-task', label: '新建任务', icon: <Plus size={15} strokeWidth={1.75} />, action: () => { createTask.mutate({ title: '新建任务', due_date: todayISO() }); setCommandPaletteOpen(false); }, category: '操作' },
+      { id: 'ai-intake', label: 'AI 整理拆解任务', icon: <Sparkles size={15} strokeWidth={1.75} />, action: () => openAiIntake(), category: '操作' },
     ];
-  }, [navigate, shortcutMap, sidebarOpen, toggleSidebar, setTheme, createTask, setCommandPaletteOpen, lastPlannedRange, setTaskViewMode]);
+  }, [navigate, shortcutMap, sidebarOpen, toggleSidebar, setTheme, createTask, setCommandPaletteOpen, openAiIntake, lastPlannedRange, setTaskViewMode]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return commands;
@@ -133,7 +134,8 @@ export function CommandPalette() {
     setCommandPaletteOpen(false);
   }, [nlpSubmission, createTask, setCommandPaletteOpen]);
 
-  const totalItems = filtered.length + (showQuickCreate ? 1 : 0);
+  const showAiIntakeFromQuery = Boolean(showQuickCreate && query.trim().length > 0);
+  const totalItems = filtered.length + (showQuickCreate ? 1 : 0) + (showAiIntakeFromQuery ? 1 : 0);
   const activeClamped = Math.min(activeIndex, Math.max(0, totalItems - 1));
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -152,8 +154,10 @@ export function CommandPalette() {
           cmd.action();
           setCommandPaletteOpen(false);
         }
-      } else if (showQuickCreate) {
+      } else if (showQuickCreate && activeClamped === filtered.length) {
         runQuickCreate();
+      } else if (showAiIntakeFromQuery && activeClamped === filtered.length + 1) {
+        openAiIntake(query.trim());
       }
     }
   };
@@ -273,6 +277,24 @@ export function CommandPalette() {
                       ))}
                     </div>
                   )}
+                </button>
+              )}
+
+              {showAiIntakeFromQuery && (
+                <button
+                  type="button"
+                  data-testid="command-palette-ai-intake"
+                  onClick={() => openAiIntake(query.trim())}
+                  onMouseEnter={() => setActiveIndex(filtered.length + 1)}
+                  className={cn(
+                    'w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] text-left transition-colors duration-100 cursor-pointer',
+                    activeClamped === filtered.length + 1
+                      ? 'bg-[var(--surface-selected)] text-[var(--ink-primary)] font-medium'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]',
+                  )}
+                >
+                  <Sparkles size={14} strokeWidth={1.75} className="text-[var(--accent-ink)] shrink-0" />
+                  <span className="truncate">交给 AI 整理拆解：{query.trim()}</span>
                 </button>
               )}
             </div>

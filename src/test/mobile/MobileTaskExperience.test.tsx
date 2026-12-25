@@ -146,7 +146,7 @@ describe('Mobile task experience', () => {
     await user.click(await screen.findByRole('button', { name: '已完成 1' }));
     expect(await screen.findByText('Done item')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '全部 2' }));
+    await user.click(screen.getByRole('button', { name: '全部状态 2' }));
     await user.click(screen.getByText('优先级'));
     const tagControls = screen.getAllByText('Work');
     await user.click(tagControls[0]);
@@ -168,15 +168,15 @@ describe('Mobile task experience', () => {
     expect(screen.queryByText('Paused work')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '进行中 1' })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', { name: '挂起 1' }));
+    await user.click(screen.getByRole('button', { name: '已挂起 1' }));
     expect(await screen.findByText('Paused work')).toBeInTheDocument();
     expect(screen.queryByText('Active item')).not.toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText('搜索任务'), 'Paused');
     const tagControls = screen.getAllByText('Work');
     await user.click(tagControls[0]);
-    expect(screen.getByRole('button', { name: '挂起 1' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '全部 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '已挂起 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '全部状态 1' })).toBeInTheDocument();
 
     await user.clear(screen.getByPlaceholderText('搜索任务'));
     await user.click(screen.getByText('全部标签'));

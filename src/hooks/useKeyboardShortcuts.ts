@@ -28,6 +28,8 @@ export function useKeyboardShortcuts(callbacks?: ShortcutCallbacks) {
     setCommandPaletteOpen,
     selectionMode,
     exitSelectionMode,
+    organizeMode,
+    exitOrganizeMode,
   } = useUIStore();
   const callbacksRef = useRef(callbacks);
   useEffect(() => {
@@ -89,8 +91,9 @@ export function useKeyboardShortcuts(callbacks?: ShortcutCallbacks) {
 
       // ---- 2. 屏蔽浏览器 Ctrl 快捷键（除标准编辑和配置项） ----
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-        // 标准编辑快捷键仅在输入框内放行
+        // 标准编辑快捷键仅在输入框内放行；整理模式下非输入框的 Ctrl+Z / Ctrl+Y 交由整理模式撤销栈处理
         if (isInput && EDITING_KEYS.has(e.key)) return;
+        if (organizeMode && !isInput && (e.key === 'z' || e.key === 'Z' || e.key === 'y' || e.key === 'Y')) return;
         // Tab 切换焦点放行
         if (e.key === 'Tab') return;
         // 数字键和符号键在输入框内放行
@@ -127,8 +130,9 @@ export function useKeyboardShortcuts(callbacks?: ShortcutCallbacks) {
 
       // ---- 5. Escape 硬编码，输入框内外均生效 ----
       if (e.key === 'Escape') {
-        if (selectionMode) { e.preventDefault(); exitSelectionMode(); return; }
         if (selectedTaskId) { e.preventDefault(); setSelectedTaskId(null); return; }
+        if (selectionMode) { e.preventDefault(); exitSelectionMode(); return; }
+        if (organizeMode && !isInput) { e.preventDefault(); exitOrganizeMode(); return; }
         return;
       }
 
@@ -148,5 +152,5 @@ export function useKeyboardShortcuts(callbacks?: ShortcutCallbacks) {
 
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [actionMap, executeAction, selectionMode, exitSelectionMode, selectedTaskId, setSelectedTaskId]);
+  }, [actionMap, executeAction, selectionMode, exitSelectionMode, selectedTaskId, setSelectedTaskId, organizeMode, exitOrganizeMode]);
 }

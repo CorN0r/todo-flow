@@ -47,7 +47,7 @@ describe('MyDayPage', () => {
     mockState.suggestions = null;
     mockState.yesterday = null;
     sessionStorage.clear();
-    useUIStore.setState({ taskStatusFilter: 'all', selectedTaskId: null, selectedTaskIds: new Set(), taskViewMode: 'list' });
+    useUIStore.setState({ taskStatusFilter: 'all', taskStatusFilterScope: null, taskStatusFiltersByScope: {}, lastStatusOverrideKey: null, selectedTaskId: null, selectedTaskIds: new Set(), taskViewMode: 'list' });
   });
 
   it('shows loading skeleton when isLoading', () => {

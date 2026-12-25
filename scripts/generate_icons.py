@@ -2,7 +2,7 @@ from PIL import Image
 import os
 
 src = r"C:\Users\CorN0r\Pictures\app-icon.png"
-icons_dir = r"D:\Claude\todo-flow\src-tauri\icons"
+icons_dir = r"D:\Projects\todo-flow\src-tauri\icons"
 
 img = Image.open(src)
 print(f"Source: {img.size}, mode={img.mode}")

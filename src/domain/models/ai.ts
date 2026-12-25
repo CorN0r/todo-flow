@@ -303,3 +303,56 @@ export interface MyDayPlanView {
 export function verificationOf(model: AiModelInfo | undefined, kind: AiVerificationKind): AiVerification | undefined {
   return model?.verifications.find((v) => v.kind === kind);
 }
+
+// ---------- AI 任务收集与智能整理 (AI Intake) ----------
+
+export interface IntakeDocumentInput {
+  name: string;
+  content: string;
+}
+
+export interface IntakeImageInput {
+  name: string;
+  data_url: string;
+}
+
+export interface IntakeSubtaskItem {
+  title: string;
+  instructions: string;
+  due_date: string | null;
+}
+
+export interface IntakeTaskItem {
+  title: string;
+  description: string;
+  priority: number;
+  due_date: string | null;
+  tag_ids: string[];
+  subtasks: IntakeSubtaskItem[];
+}
+
+export interface GenerateIntakeInput {
+  rawText?: string;
+  documents?: IntakeDocumentInput[];
+  images?: IntakeImageInput[];
+  userNote?: string;
+  modelEntryId?: string | null;
+  requestId?: string;
+}
+
+export interface IntakeProposal {
+  proposal_id: string;
+  request_id: string;
+  model_snapshot: string;
+  assumptions: string[];
+  tasks: IntakeTaskItem[];
+  used_stream: boolean;
+  json_fallback: boolean;
+  stripped_inline_images: number;
+}
+
+export interface ApplyIntakeResult {
+  created_root_ids: string[];
+  created_subtask_ids: string[];
+  already_applied: boolean;
+}

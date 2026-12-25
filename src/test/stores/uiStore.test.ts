@@ -14,7 +14,10 @@ const initialState = {
   commandPaletteOpen: false,
   theme: 'system' as const,
   resolvedTheme: 'light' as const,
-  taskStatusFilter: 'all' as const,
+  taskStatusFilter: 'open' as const,
+  taskStatusFilterScope: null as string | null,
+  taskStatusFiltersByScope: {} as Record<string, any>,
+  lastStatusOverrideKey: null as string | null,
   lastPlannedRange: 'this-week' as const,
   taskViewMode: 'list' as const,
   selectionMode: false,
@@ -164,10 +167,24 @@ describe('uiStore', () => {
   });
 
   describe('task status filter', () => {
-    it('starts with all tasks and updates for the current session', () => {
-      expect(useUIStore.getState().taskStatusFilter).toBe('all');
+    it('starts with open tasks and updates for the current session', () => {
+      expect(useUIStore.getState().taskStatusFilter).toBe('open');
       useUIStore.getState().setTaskStatusFilter('suspended');
       expect(useUIStore.getState().taskStatusFilter).toBe('suspended');
+    });
+
+    it('isolates task status filter per page scope without leaking across pages', () => {
+      useUIStore.getState().activateTaskStatusFilterScope('all');
+      useUIStore.getState().setTaskStatusFilter('completed');
+      expect(useUIStore.getState().taskStatusFilter).toBe('completed');
+
+      // 切换到「我的一天」不继承「全部任务」的已完成筛选，保持默认「未完成」
+      useUIStore.getState().activateTaskStatusFilterScope('myday');
+      expect(useUIStore.getState().taskStatusFilter).toBe('open');
+
+      // 切回「全部任务」保留它自己的会话筛选
+      useUIStore.getState().activateTaskStatusFilterScope('all');
+      expect(useUIStore.getState().taskStatusFilter).toBe('completed');
     });
   });
 

@@ -3,6 +3,8 @@
 pub mod adapter;
 pub mod apply;
 pub mod breakdown;
+pub mod intake;
+pub mod intake_apply;
 pub mod my_day;
 pub mod my_day_apply;
 pub mod presets;

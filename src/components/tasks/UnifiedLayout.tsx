@@ -4,7 +4,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { cn } from '../../lib/cn';
 import { toast } from 'sonner';
 import { priorityColors } from '../../lib/priority';
-import { Flag, Pin, Check, RotateCcw, Trash2, PauseCircle, XCircle, Sparkles } from 'lucide-react';
+import { Flag, Pin, Check, CheckSquare, RotateCcw, Trash2, PauseCircle, XCircle, Sparkles } from 'lucide-react';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -23,6 +23,8 @@ interface UnifiedLayoutProps {
 export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProps) {
   const selectedTaskId = useUIStore((s) => s.selectedTaskId);
   const setSelectedTaskId = useUIStore((s) => s.setSelectedTaskId);
+  const selectionMode = useUIStore((s) => s.selectionMode);
+  const enterSelectionMode = useUIStore((s) => s.enterSelectionMode);
   const updateTask = useUpdateTask();
   const deleteTask = useDeleteTask();
   const createTask = useCreateTask();
@@ -186,6 +188,12 @@ export function UnifiedLayout({ tasks, reorderScope = tasks }: UnifiedLayoutProp
               className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors">
               {ctxMenu.task.is_completed ? <><RotateCcw size={14} className="text-[var(--ink-tertiary)]" /> 标记未完成</> : <><Check size={14} className="text-[var(--ink-primary)]" /> 标记完成</>}
             </button>
+            {!selectionMode && (
+              <button onClick={() => { enterSelectionMode(ctxMenu.task.id); setCtxMenu(null); }}
+                className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--ink-primary)] hover:bg-[var(--surface-hover)] transition-colors">
+                <CheckSquare size={14} className="text-[var(--ink-tertiary)]" /> 多选
+              </button>
+            )}
             <div className="border-t border-[var(--line-hairline)] mt-1 pt-1">
               <button onClick={() => handleDeleteClick(ctxMenu.task)}
                 className="w-full text-left flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-[var(--signal-danger)] hover:bg-[var(--signal-danger-soft)] transition-colors">
@@ -224,10 +232,13 @@ function SortableItem({ task, isSelected, onSelect, onContextMenu, updateTask }:
   onContextMenu: (ctx: { x: number; y: number; rawX: number; rawY: number; task: Task }) => void;
   updateTask: ReturnType<typeof useUpdateTask>;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, disabled: !!useUIStore.getState().selectionMode });
-  const style = { transform: CSS.Transform.toString(transform), transition };
   const selectionMode = useUIStore((s) => s.selectionMode);
+  const sortMode = useUIStore((s) => s.sortMode) ?? 'manual';
+  const dragDisabled = selectionMode || sortMode !== 'manual';
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id, disabled: dragDisabled });
+  const style = { transform: CSS.Translate.toString(transform), transition };
   const selectedTaskIds = useUIStore((s) => s.selectedTaskIds);
+  const enterSelectionMode = useUIStore((s) => s.enterSelectionMode);
   const toggleTaskSelection = useUIStore((s) => s.toggleTaskSelection);
   const isMultiSelected = selectedTaskIds.has(task.id);
   const isSuspended = task.is_suspended;
@@ -235,13 +246,18 @@ function SortableItem({ task, isSelected, onSelect, onContextMenu, updateTask }:
   const overdue = !isSuspended && !isAbandoned && isOverdue(task.due_date);
   const active = isSelected || isMultiSelected;
 
-  const handleClick = () => {
+  const handleClick = (e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      if (selectionMode) { toggleTaskSelection(task.id); } else { enterSelectionMode(task.id); }
+      return;
+    }
     if (selectionMode) { toggleTaskSelection(task.id); return; }
     onSelect();
   };
 
   return (
-    <div ref={setNodeRef} {...(selectionMode ? {} : attributes)} {...(selectionMode ? {} : listeners)} style={style}
+    <div ref={setNodeRef} {...(dragDisabled ? {} : attributes)} {...(dragDisabled ? {} : listeners)} style={style}
       onClick={handleClick}
       onContextMenu={(e) => {
         e.preventDefault();

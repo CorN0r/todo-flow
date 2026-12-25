@@ -135,17 +135,25 @@ pub fn hide_widget_if_unpinned(app: &AppHandle) -> Result<(), AppError> {
     Ok(())
 }
 
+/// 激活已运行的主窗口（托盘 / 再次启动 Desktop 图标等场景共用）。
+/// 必须走 Tauri 窗口 API，不要从其他进程直接调用 Win32 ShowWindow：那会绕过 tao
+/// 的窗口状态缓存，导致之后的 hide()、关闭按钮失效。
+#[cfg(not(mobile))]
+pub fn activate_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = hide_widget_if_unpinned(app);
+}
+
 /// 全局一次性注册的悬浮窗原生右键菜单事件处理器（避免每次弹窗叠加注册导致监听泄漏）。
 #[cfg(not(mobile))]
 pub fn handle_widget_menu_event(app: &AppHandle, event: &MenuEvent) {
     match event.id().as_ref() {
         "widget_show_main" => {
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.unminimize();
-                let _ = win.show();
-                let _ = win.set_focus();
-            }
-            let _ = hide_widget_if_unpinned(app);
+            activate_main_window(app);
         }
         "widget_form_bubble" | "widget_form_drawer" | "widget_form_ticker" => {
             let form = match event.id().as_ref() {

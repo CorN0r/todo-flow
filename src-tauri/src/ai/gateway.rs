@@ -5,8 +5,8 @@ use std::time::Duration;
 use tauri::Emitter;
 
 use crate::ai::adapter::openai_chat::{
-    build_request_body, chat_url, classify_status, parse_complete_response, parse_stream_event,
-    SseItem, SseParser, MAX_RESPONSE_BYTES,
+    build_request_body, chat_url, classify_status_for_request, parse_complete_response,
+    parse_stream_event, SseItem, SseParser, MAX_RESPONSE_BYTES,
 };
 use crate::ai::adapter::{ChatRequest, ChatResult, FinishReason};
 use crate::ai::config_repo::AiConnection;use crate::ai::error::{AiError, AiErrorCode};
@@ -49,6 +49,10 @@ pub struct AiRuntime {
     pub review_contexts: Mutex<HashMap<String, crate::ai::review::PreparedReviewContext>>,
     /// 日/周回顾:scopeKey → 生成候选;仅内存,保存与否由用户显式决定。
     pub review_proposals: Mutex<HashMap<String, crate::ai::review::StoredReviewProposal>>,
+    /// AI 任务收集与整理(Intake):全局单飞标志。
+    pub active_intake: Mutex<bool>,
+    /// AI 任务收集与整理:proposalId → 生成候选;仅内存,重启即弃。
+    pub intake_proposals: Mutex<HashMap<String, crate::ai::intake::StoredIntakeProposal>>,
 }
 
 impl Default for AiRuntime {
@@ -74,6 +78,8 @@ impl AiRuntime {
             active_review_scopes: Mutex::new(std::collections::HashSet::new()),
             review_contexts: Mutex::new(HashMap::new()),
             review_proposals: Mutex::new(HashMap::new()),
+            active_intake: Mutex::new(false),
+            intake_proposals: Mutex::new(HashMap::new()),
         }
     }
 
@@ -164,7 +170,11 @@ impl AiRuntime {
                 .text()
                 .await
                 .unwrap_or_default();
-            return Err(classify_status(status, &snippet));
+            return Err(classify_status_for_request(
+                status,
+                &snippet,
+                request.has_images(),
+            ));
         }
 
         if request.stream {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { TaskCard } from '../../components/tasks/TaskCard';
 import { renderWithProviders } from '../test-utils';
 
@@ -138,5 +138,38 @@ describe('TaskCard', () => {
     const low = { ...baseTask, priority: 1 };
     renderWithProviders(<TaskCard task={low} />);
     expect(screen.getByTitle('低')).toBeInTheDocument();
+  });
+
+  it('opens task detail on a single click on the title instead of entering edit', () => {
+    renderWithProviders(<TaskCard task={baseTask} />);
+    fireEvent.click(screen.getByText('Test Task'));
+    expect(mockStoreState.setSelectedTaskId).toHaveBeenCalledWith('task-1');
+    expect(screen.queryByDisplayValue('Test Task')).not.toBeInTheDocument();
+  });
+
+  it('enters inline title editing from the edit button without opening detail', () => {
+    renderWithProviders(<TaskCard task={baseTask} />);
+    fireEvent.click(screen.getByRole('button', { name: /编辑标题/ }));
+    expect(screen.getByDisplayValue('Test Task')).toBeInTheDocument();
+    expect(mockStoreState.setSelectedTaskId).not.toHaveBeenCalled();
+  });
+
+  it('hides the edit button in selection mode', () => {
+    mockStoreState.selectionMode = true;
+    renderWithProviders(<TaskCard task={baseTask} />);
+    expect(screen.queryByRole('button', { name: /编辑标题/ })).not.toBeInTheDocument();
+  });
+
+  it('enters selection mode on Ctrl+click even when clicking the title', () => {
+    renderWithProviders(<TaskCard task={baseTask} />);
+    fireEvent.click(screen.getByText('Test Task'), { ctrlKey: true });
+    expect(mockStoreState.enterSelectionMode).toHaveBeenCalledWith('task-1');
+  });
+
+  it('enters selection mode from the right-click context menu', () => {
+    renderWithProviders(<TaskCard task={baseTask} />);
+    fireEvent.contextMenu(screen.getByText('Test Task'));
+    fireEvent.click(screen.getByRole('button', { name: '多选' }));
+    expect(mockStoreState.enterSelectionMode).toHaveBeenCalledWith('task-1');
   });
 });

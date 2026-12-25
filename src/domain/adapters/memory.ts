@@ -37,6 +37,7 @@ export interface MemoryRepositoryState {
   myDayContexts: Map<string, import('../models/ai').MyDayContextPreview>;
   myDayProposals: Map<string, import('../models/ai').MyDayPlanProposal>;
   myDayPlans: Map<string, import('../models/ai').MyDayPlanView>;
+  intakeProposals: Map<string, import('../models/ai').IntakeProposal>;
 }
 
 export type MemoryRepositorySeed = Partial<{
@@ -311,6 +312,103 @@ function createMemoryAiRepository(state: MemoryRepositoryState): AiModelReposito
       state.aiProposalTaskIds.delete(proposalId);
       return { created_task_ids: created, already_applied: false };
     },
+    async generateIntake(input) {
+      const hasText = Boolean(input.rawText?.trim()) || (input.documents?.some((d) => d.content.trim().length > 0) ?? false);
+      const hasImages = (input.images?.length ?? 0) > 0;
+      if (!hasText && !hasImages) {
+        throw { code: 'validation', message: '请输入待整理内容,或导入 Markdown 文档 / 图片' };
+      }
+      const proposal: import('../models/ai').IntakeProposal = {
+        proposal_id: createId('intake-proposal', state),
+        request_id: input.requestId ?? createId('intake-req', state),
+        model_snapshot: 'memory 替身 (memory-model-a)',
+        assumptions: hasImages ? ['已结合附带图片识别行动项'] : [],
+        tasks: [
+          {
+            title: input.rawText?.trim().slice(0, 24) || input.documents?.[0]?.name || '图片整理任务',
+            description: input.userNote ? `整理偏好：${input.userNote}` : '根据输入自动整理生成',
+            priority: 2,
+            due_date: today(),
+            tag_ids: [],
+            subtasks: [
+              { title: '确认关键目标与边界', instructions: '对照原始记录核对细节', due_date: null },
+              { title: '执行第一步行动', instructions: '优先推进阻塞项', due_date: null },
+            ],
+          },
+        ],
+        used_stream: false,
+        json_fallback: false,
+        stripped_inline_images: 0,
+      };
+      state.intakeProposals.clear();
+      state.intakeProposals.set(proposal.proposal_id, proposal);
+      return clone(proposal);
+    },
+    async applyIntake(proposalId, _operationId, tasks) {
+      const proposal = state.intakeProposals.get(proposalId);
+      if (!proposal) throw { code: 'apply_conflict', message: '预览已过期,请重新生成' };
+      const createdRootIds: string[] = [];
+      const createdSubtaskIds: string[] = [];
+      for (const item of tasks) {
+        const timestamp = now();
+        const rootId = createId('task', state);
+        state.tasks.push({
+          id: rootId,
+          title: item.title,
+          description: item.description,
+          is_completed: false,
+          is_archived: false,
+          is_suspended: false,
+          is_abandoned: false,
+          is_pinned: false,
+          priority: item.priority,
+          due_date: item.due_date,
+          reminder: null,
+          tag_ids: [...item.tag_ids],
+          parent_task_id: null,
+          sort_order: state.tasks.length,
+          recurrence: null,
+          my_day_date: null,
+          children_count: item.subtasks.length,
+          source: 'agent',
+          created_at: timestamp,
+          updated_at: timestamp,
+        } as Task);
+        createdRootIds.push(rootId);
+        for (const sub of item.subtasks) {
+          const subId = createId('task', state);
+          state.tasks.push({
+            id: subId,
+            title: sub.title,
+            description: sub.instructions,
+            is_completed: false,
+            is_archived: false,
+            is_suspended: false,
+            is_abandoned: false,
+            is_pinned: false,
+            priority: 0,
+            due_date: sub.due_date,
+            reminder: null,
+            tag_ids: [],
+            parent_task_id: rootId,
+            sort_order: state.tasks.length,
+            recurrence: null,
+            my_day_date: null,
+            children_count: 0,
+            source: 'agent',
+            created_at: timestamp,
+            updated_at: timestamp,
+          } as Task);
+          createdSubtaskIds.push(subId);
+        }
+      }
+      state.intakeProposals.delete(proposalId);
+      return {
+        created_root_ids: createdRootIds,
+        created_subtask_ids: createdSubtaskIds,
+        already_applied: false,
+      };
+    },
     // 今日行动建议替身:候选来自内存任务库;生成返回固定样例;采纳写内存计划
     async prepareMyDayContext(input) {
       const date = today();
@@ -515,6 +613,7 @@ export function createMemoryRepositories(seed: MemoryRepositorySeed = {}) {
     myDayContexts: new Map(),
     myDayProposals: new Map(),
     myDayPlans: new Map(),
+    intakeProposals: new Map(),
   };
 
   const addWorkspace = (name: string, switchAfter: boolean): WorkspaceInfo => {
@@ -591,7 +690,29 @@ export function createMemoryRepositories(seed: MemoryRepositorySeed = {}) {
       async update(input) {
         const index = state.tasks.findIndex((task) => task.id === input.id);
         if (index === -1) throw new Error(`Task not found: ${input.id}`);
-        const updated = { ...state.tasks[index], ...input, updated_at: now() };
+        const existing = state.tasks[index];
+        if (input.parent_task_id !== undefined && input.parent_task_id !== null) {
+          if (input.parent_task_id === input.id) {
+            throw new Error('Task cannot be its own parent');
+          }
+          const parent = state.tasks.find((candidate) => candidate.id === input.parent_task_id);
+          if (!parent) throw new Error(`Parent task ${input.parent_task_id} not found`);
+          if (parent.parent_task_id) throw new Error('Maximum subtask depth is 2 levels');
+          if (state.tasks.some((candidate) => candidate.parent_task_id === input.id)) {
+            throw new Error('Maximum subtask depth is 2 levels');
+          }
+        }
+        const parentChanged =
+          input.parent_task_id !== undefined && input.parent_task_id !== existing.parent_task_id;
+        let nextSortOrder = existing.sort_order;
+        if (parentChanged) {
+          const targetParent = input.parent_task_id ?? null;
+          const siblings = state.tasks.filter(
+            (candidate) => candidate.parent_task_id === targetParent && candidate.id !== input.id,
+          );
+          nextSortOrder = siblings.reduce((max, t) => Math.max(max, t.sort_order), -1) + 1;
+        }
+        const updated = { ...existing, ...input, sort_order: nextSortOrder, updated_at: now() };
         state.tasks[index] = updated;
         return clone(updated);
       },
@@ -604,6 +725,28 @@ export function createMemoryRepositories(seed: MemoryRepositorySeed = {}) {
         state.reminders = state.reminders.filter((reminder) => !ids.has(reminder.task_id));
       },
       async reorder(items) {
+        const pendingParents = new Map<string, string | null>(
+          items.map((item) => [item.id, item.parent_task_id]),
+        );
+        for (const item of items) {
+          if (item.parent_task_id) {
+            if (item.parent_task_id === item.id) throw new Error('Task cannot be its own parent');
+            const parent = state.tasks.find((candidate) => candidate.id === item.parent_task_id);
+            if (!parent) throw new Error(`Parent task ${item.parent_task_id} not found`);
+            const parentEffectiveParent = pendingParents.has(parent.id)
+              ? pendingParents.get(parent.id)
+              : parent.parent_task_id;
+            if (parentEffectiveParent) throw new Error('Maximum subtask depth is 2 levels');
+            const stillHasChild = state.tasks.some((candidate) => {
+              if (candidate.parent_task_id !== item.id) return false;
+              const effective = pendingParents.has(candidate.id)
+                ? pendingParents.get(candidate.id)
+                : candidate.parent_task_id;
+              return effective === item.id;
+            });
+            if (stillHasChild) throw new Error('Maximum subtask depth is 2 levels');
+          }
+        }
         for (const item of items) {
           const task = state.tasks.find((candidate) => candidate.id === item.id);
           if (task) {

@@ -24,9 +24,13 @@ import type {
   AiVerification,
   AiVerificationKind,
   ApplyBreakdownResult,
+  ApplyIntakeResult,
   BreakdownItem,
   BreakdownProposal,
   CreateConnectionInput,
+  GenerateIntakeInput,
+  IntakeProposal,
+  IntakeTaskItem,
   MyDayActionInput,
   MyDayContextPreview,
   MyDayPlanProposal,
@@ -153,6 +157,9 @@ export interface AiModelRepository {
   // 拆解业务
   generateBreakdown(taskId: string, userNote?: string, requestId?: string): Promise<BreakdownProposal>;
   applyBreakdown(proposalId: string, operationId: string, items: BreakdownItem[]): Promise<ApplyBreakdownResult>;
+  // AI 任务收集与整理(文本 / Markdown / 图片)
+  generateIntake(input: GenerateIntakeInput): Promise<IntakeProposal>;
+  applyIntake(proposalId: string, operationId: string, tasks: IntakeTaskItem[]): Promise<ApplyIntakeResult>;
   // 描述润色
   polishDescription(taskId: string, requestId: string, note?: string): Promise<import('../models/ai').PolishProposal>;
   // 今日行动建议

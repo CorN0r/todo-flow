@@ -89,7 +89,13 @@ export function useReorderTasks() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (items: ReorderItem[]) => getRepositories().tasks.reorder(items),
-    onSuccess: () => invalidateTasks(queryClient),
+    onSuccess: () => {
+      invalidateTasks(queryClient);
+      invalidateTask(queryClient);
+      invalidateTags(queryClient);
+      invalidateDashboardStats(queryClient);
+    },
+    onError: (err) => toast.error(errMessage(err)),
   });
 }
 

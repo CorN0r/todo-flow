@@ -70,21 +70,23 @@ mod single_instance {
             bInitialOwner: i32,
             lpName: *const u16,
         ) -> *mut std::ffi::c_void;
+        fn CreateEventW(
+            lpEventAttributes: *mut std::ffi::c_void,
+            bManualReset: i32,
+            bInitialState: i32,
+            lpName: *const u16,
+        ) -> *mut std::ffi::c_void;
+        fn SetEvent(hEvent: *mut std::ffi::c_void) -> i32;
+        fn WaitForSingleObject(hHandle: *mut std::ffi::c_void, dwMilliseconds: u32) -> u32;
         fn GetLastError() -> u32;
         fn CloseHandle(hObject: *mut std::ffi::c_void) -> i32;
     }
 
-    #[link(name = "user32")]
-    extern "system" {
-        fn FindWindowW(lpClassName: *const u16, lpWindowName: *const u16) -> *mut std::ffi::c_void;
-        fn ShowWindow(hWnd: *mut std::ffi::c_void, nCmdShow: i32) -> i32;
-        fn SetForegroundWindow(hWnd: *mut std::ffi::c_void) -> i32;
-        fn IsIconic(hWnd: *mut std::ffi::c_void) -> i32;
-    }
-
-    const SW_RESTORE: i32 = 9;
     const ERROR_ALREADY_EXISTS: u32 = 183;
+    const WAIT_OBJECT_0: u32 = 0;
+    const INFINITE: u32 = 0xFFFF_FFFF;
     const MUTEX_NAME: &str = "TodoFlow_SingleInstance_Global_Mutex";
+    const ACTIVATE_EVENT_NAME: &str = "TodoFlow_SingleInstance_Activate_Event";
 
     fn wide(text: &str) -> Vec<u16> {
         OsStr::new(text).encode_wide().chain(std::iter::once(0)).collect()
@@ -107,43 +109,65 @@ mod single_instance {
         mutex_is_held(&wide(MUTEX_NAME))
     }
 
-    /// Returns true if another instance is already running.
-    /// If so, finds the existing window and brings it to front.
-    pub fn detect_and_show_existing() -> bool {
-        let mutex_name = wide(MUTEX_NAME);
+    fn signal_event(event_name: &[u16]) {
+        // 若主实例还没来得及创建事件,CreateEventW 会先建出来并置为有信号;
+        // 主实例随后 CreateEventW 拿到同一个对象,监听线程会立刻被唤醒。
+        let event = unsafe { CreateEventW(std::ptr::null_mut(), 0, 0, event_name.as_ptr()) };
+        if event.is_null() {
+            return;
+        }
+        unsafe {
+            SetEvent(event);
+            CloseHandle(event);
+        }
+    }
 
+    /// 尝试成为唯一实例。
+    /// - 返回 `Some(事件句柄)`:本实例是主实例,后续应调用 [`listen_for_activation`]。
+    /// - 返回 `None`:已有实例在运行,已通知它激活主窗口,本实例应当直接退出。
+    fn claim(mutex_name: &[u16], event_name: &[u16]) -> Option<usize> {
         let handle = unsafe { CreateMutexW(std::ptr::null_mut(), 1, mutex_name.as_ptr()) };
         let last_error = unsafe { GetLastError() };
 
         if last_error == ERROR_ALREADY_EXISTS {
-            // Find the existing TodoFlow window by title
-            let title: Vec<u16> = OsStr::new("TodoFlow")
-                .encode_wide()
-                .chain(std::iter::once(0))
-                .collect();
-
-            let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
-
-            if !hwnd.is_null() {
-                // If minimized, restore it
-                if unsafe { IsIconic(hwnd) } != 0 {
-                    unsafe { ShowWindow(hwnd, SW_RESTORE) };
-                }
-                unsafe {
-                    ShowWindow(hwnd, 5); // SW_SHOW
-                    SetForegroundWindow(hwnd);
-                }
-            }
-
-            // Close the mutex handle before exiting
             if !handle.is_null() {
                 unsafe { CloseHandle(handle) };
             }
-
-            return true;
+            signal_event(event_name);
+            return None;
         }
 
-        false
+        // 互斥量句柄故意不关闭:它要随进程存活,维持单实例锁。
+        let event = unsafe { CreateEventW(std::ptr::null_mut(), 0, 0, event_name.as_ptr()) };
+        if event.is_null() {
+            eprintln!("[single-instance] 创建激活事件失败: {}", std::io::Error::last_os_error());
+        }
+        Some(event as usize)
+    }
+
+    pub fn claim_or_notify_existing() -> Option<usize> {
+        claim(&wide(MUTEX_NAME), &wide(ACTIVATE_EVENT_NAME))
+    }
+
+    /// 后台等待第二次启动发来的激活信号,并在主线程用 Tauri 窗口 API 恢复主窗口。
+    /// 绝不在另一个进程里直接 ShowWindow/SetForegroundWindow:那会绕过 tao 的窗口状态缓存,
+    /// 导致后续 hide()/关闭按钮失效(tao 的 WindowFlags::apply_diff 在 diff 为空时直接返回)。
+    pub fn listen_for_activation(app: tauri::AppHandle, event: usize) {
+        if event == 0 {
+            return;
+        }
+        std::thread::spawn(move || {
+            let handle = event as *mut std::ffi::c_void;
+            loop {
+                if unsafe { WaitForSingleObject(handle, INFINITE) } != WAIT_OBJECT_0 {
+                    break;
+                }
+                let for_closure = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    crate::commands::widget_commands::activate_main_window(&for_closure);
+                });
+            }
+        });
     }
 
     #[cfg(test)]
@@ -196,6 +220,26 @@ mod single_instance {
             assert!(proceed);
             assert!(started.elapsed() >= std::time::Duration::from_millis(400));
         }
+
+        /// 第二次启动拿不到锁时,会通知主实例的激活事件,而不只是静默退出。
+        #[test]
+        fn second_instance_signals_primary_activation_event() {
+            let id = std::process::id();
+            let mutex = wide(&format!("TodoFlow_SingleInstance_Test_Mutex_{id}"));
+            let event = wide(&format!("TodoFlow_SingleInstance_Test_Event_{id}"));
+
+            let primary = claim(&mutex, &event).expect("第一个实例应拿到锁与事件");
+            assert_ne!(primary, 0);
+            assert!(claim(&mutex, &event).is_none(), "第二个实例应被识别为已有实例");
+
+            let waited = unsafe { WaitForSingleObject(primary as *mut std::ffi::c_void, 1000) };
+            assert_eq!(waited, WAIT_OBJECT_0, "主实例应收到激活信号");
+
+            unsafe {
+                CloseHandle(primary as *mut std::ffi::c_void);
+                // 让测试用的锁随句柄关闭一起消失(主实例句柄原本故意不关)
+            }
+        }
     }
 }
 
@@ -241,11 +285,11 @@ pub fn run() {
     #[cfg(target_os = "windows")]
     workspace::dev_handover::watch_anchor();
 
-    // 单实例检测：如果已有实例在运行，激活已有窗口并退出
+    // 单实例检测：如果已有实例在运行，通知它激活主窗口并退出
     #[cfg(target_os = "windows")]
-    {
+    let activate_event = {
         // 切换工作区后的重启:先等旧实例退出并释放单实例锁,
-        // 否则新实例会被当成第二次启动,显示旧窗口后直接退出,应用就此消失。
+        // 否则新实例会被当成第二次启动,通知旧实例后直接退出,应用就此消失。
         if let Some(dir) = default_data_dir() {
             workspace::wait_for_previous_instance(
                 &dir,
@@ -253,10 +297,11 @@ pub fn run() {
                 single_instance::is_another_instance_running,
             );
         }
-        if single_instance::detect_and_show_existing() {
-            std::process::exit(0);
+        match single_instance::claim_or_notify_existing() {
+            Some(event) => event,
+            None => std::process::exit(0),
         }
-    }
+    };
     // 走到这里说明本实例将正常启动:重启标记(如果有)随之清除。
     // 等不到旧实例退出而超时的那次会作为第二实例退出,标记留给下一次启动处理。
     #[cfg(not(mobile))]
@@ -296,7 +341,7 @@ pub fn run() {
         );
 
     let result = builder
-        .setup(|app| {
+        .setup(move |app| {
             let app_dir = app.path().app_data_dir().map_err(|e| {
                 eprintln!("FATAL: Failed to resolve app data directory: {}", e);
                 Box::new(std::io::Error::other(e.to_string()))
@@ -432,34 +477,15 @@ pub fn run() {
                             ..
                         } = event
                         {
-                            if let Some(window) = app_handle.get_webview_window("main") {
-                                let _ = window.unminimize();
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                            let _ = commands::widget_commands::hide_widget_if_unpinned(&app_handle);
+                            commands::widget_commands::activate_main_window(&app_handle);
                         }
                     })
                     .on_menu_event(|tray, event| match event.id.as_ref() {
                         "show" => {
-                            if let Some(window) = tray.app_handle().get_webview_window("main") {
-                                let _ = window.unminimize();
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                            let _ = commands::widget_commands::hide_widget_if_unpinned(
-                                tray.app_handle(),
-                            );
+                            commands::widget_commands::activate_main_window(tray.app_handle());
                         }
                         "settings" => {
-                            if let Some(window) = tray.app_handle().get_webview_window("main") {
-                                let _ = window.unminimize();
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                            let _ = commands::widget_commands::hide_widget_if_unpinned(
-                                tray.app_handle(),
-                            );
+                            commands::widget_commands::activate_main_window(tray.app_handle());
                             let _ = tray
                                 .app_handle()
                                 .emit_to("main", "navigate-to-settings", ());
@@ -697,6 +723,10 @@ pub fn run() {
                 let _ = main.show();
             }
 
+            // 后续再次启动时,由第二实例发来信号,在主实例里用 Tauri API 激活主窗口
+            #[cfg(target_os = "windows")]
+            single_instance::listen_for_activation(app.handle().clone(), activate_event);
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -823,6 +853,8 @@ pub fn run() {
             commands::ai_commands::ai_prepare_review_context,
             commands::ai_commands::ai_get_review_context_status,
             commands::ai_commands::ai_generate_review,
+            commands::ai_commands::ai_generate_intake,
+            commands::ai_commands::ai_apply_intake,
         ])
         .build(tauri::generate_context!())
         .map(|app| {

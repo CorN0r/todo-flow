@@ -1,9 +1,10 @@
-import { useMemo, useCallback } from 'react';
+import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTasks } from '../hooks/useTasks';
 import { useTags } from '../hooks/useTags';
 import { useUIStore } from '../stores/uiStore';
 import { TaskViewBody } from '../components/tasks/TaskViewBody';
+import { OrganizeWorkspace } from '../components/tasks/OrganizeWorkspace';
 import { isFlowTaskView } from '../lib/taskView';
 import { TaskQuickAdd } from '../components/tasks/TaskQuickAdd';
 import { LoadingSkeleton } from '../components/shared/LoadingSkeleton';
@@ -27,23 +28,32 @@ export function TagPage() {
   const setSortMode = useUIStore((s) => s.setSortMode);
   const taskViewMode = useUIStore((s) => s.taskViewMode);
   const setTaskViewMode = useUIStore((s) => s.setTaskViewMode);
-  const selectionMode = useUIStore((s) => s.selectionMode);
-  const exitSelection = useUIStore((s) => s.exitSelectionMode);
+  const organizeMode = useUIStore((s) => s.organizeMode);
+  const enterOrganizeMode = useUIStore((s) => s.enterOrganizeMode);
+  const exitOrganizeMode = useUIStore((s) => s.exitOrganizeMode);
   const showNewTask = useUIStore((s) => s.showQuickAdd);
   const setShowNewTask = useUIStore((s) => s.setShowQuickAdd);
 
   const sorted = useMemo(() => sortTasks(tasks || [], sortMode), [tasks, sortMode]);
   const topLevel = useMemo(() => nestChildren(sorted), [sorted]);
-  const { filteredTasks, statusCounts, statusFilter, setStatusFilter } = useDesktopTaskStatusFilter(topLevel);
+  const { filteredTasks, statusCounts, statusFilter, setStatusFilter } = useDesktopTaskStatusFilter(topLevel, {
+    scope: tagId ? `tag:${tagId}` : 'tag',
+  });
 
   const { scrollRef, scrolled, onScroll } = useScrollShadow();
 
-  const handleToggleSelection = useCallback(() => {
-    if (selectionMode) { exitSelection(); } else { useUIStore.getState().enterSelectionMode(); }
-  }, [selectionMode, exitSelection]);
-
   if (isLoading) return <PageStateWrapper><LoadingSkeleton count={5} /></PageStateWrapper>;
   if (isError) return <PageStateWrapper><EmptyState icon={<AlertTriangle size={36} />} title="加载失败" description="请检查数据库连接后重试" /></PageStateWrapper>;
+
+  if (organizeMode) {
+    return (
+      <OrganizeWorkspace
+        contextLabel={tag?.name || '标签'}
+        initialTagFilter={tagId ?? null}
+        onExit={exitOrganizeMode}
+      />
+    );
+  }
 
   const isList = taskViewMode === 'list';
   const isFlow = isFlowTaskView(taskViewMode);
@@ -92,8 +102,8 @@ export function TagPage() {
               sortMode={sortMode}
               onSortChange={setSortMode}
               onNewTask={() => setShowNewTask(true)}
-              selectionMode={selectionMode}
-              onToggleSelection={handleToggleSelection}
+              organizeMode={organizeMode}
+              onToggleOrganize={enterOrganizeMode}
               taskViewMode={taskViewMode}
               onViewChange={setTaskViewMode}
             />

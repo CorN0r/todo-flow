@@ -50,7 +50,7 @@ describe('DateFilterPage', () => {
     mockRouter.navigate.mockReset();
     mockUpdateMutate.mockReset();
     mockToggleMyDay.mockReset();
-    useUIStore.setState({ taskStatusFilter: 'all', selectedTaskId: null, selectedTaskIds: new Set(), lastPlannedRange: 'this-week', showQuickAdd: false, taskViewMode: 'list' });
+    useUIStore.setState({ taskStatusFilter: 'all', taskStatusFilterScope: null, taskStatusFiltersByScope: {}, lastStatusOverrideKey: null, selectedTaskId: null, selectedTaskIds: new Set(), lastPlannedRange: 'this-week', showQuickAdd: false, taskViewMode: 'list' });
   });
 
   it('shows loading skeleton', () => {
@@ -138,16 +138,17 @@ describe('DateFilterPage', () => {
   it('在页头的视图菜单里选择看板后,页面以看板显示', () => {
     mockTasks.data = [openTask()];
     renderWithProviders(<DateFilterPage />);
-    expect(screen.getByRole('button', { name: /多选/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /多选/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '视图：列表' }));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '看板' }));
+    fireEvent.click(screen.getByRole('button', { name: '显示' }));
+    expect(screen.getByRole('switch', { name: '展开全部子任务' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '看板' }));
 
     expect(useUIStore.getState().taskViewMode).toBe('kanban');
     expect(screen.getByRole('group', { name: '看板分组' })).toBeInTheDocument();
     expect(screen.getByText('还要做的事')).toBeInTheDocument();
-    // 看板没有子任务可展开,也没有批量选择
-    expect(screen.queryByRole('button', { name: /多选/ })).not.toBeInTheDocument();
+    // 看板没有子任务可展开
+    expect(screen.queryByRole('switch', { name: '展开全部子任务' })).not.toBeInTheDocument();
   });
 
   it('看板和列表受同一个状态筛选约束', () => {

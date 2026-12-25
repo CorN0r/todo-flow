@@ -26,20 +26,47 @@ pub fn models_url(base_url: &str) -> Result<String, AiError> {
 
 /// 构造请求体:仅发 model/messages/stream,可选 max_tokens 与 response_format。
 /// 不默认强塞 temperature、推理参数或不支持的输出限制字段。
+/// 纯文本消息保持 `"content": "..."` 字符串以兼容旧网关;含图片时输出 OpenAI 多模态 parts 数组。
 pub fn build_request_body(req: &ChatRequest) -> Value {
     let mut body = json!({
         "model": req.model,
         "messages": req
             .messages
             .iter()
-            .map(|m| json!({
-                "role": match m.role {
+            .map(|m| {
+                let role = match m.role {
                     ChatRole::System => "system",
                     ChatRole::User => "user",
                     ChatRole::Assistant => "assistant",
-                },
-                "content": m.content,
-            }))
+                };
+                if m.image_data_urls.is_empty() {
+                    json!({
+                        "role": role,
+                        "content": m.content,
+                    })
+                } else {
+                    let mut parts: Vec<Value> = Vec::with_capacity(m.image_data_urls.len() + 1);
+                    if !m.content.is_empty() {
+                        parts.push(json!({
+                            "type": "text",
+                            "text": m.content,
+                        }));
+                    }
+                    for url in &m.image_data_urls {
+                        parts.push(json!({
+                            "type": "image_url",
+                            "image_url": {
+                                "url": url,
+                                "detail": "auto",
+                            }
+                        }));
+                    }
+                    json!({
+                        "role": role,
+                        "content": parts,
+                    })
+                }
+            })
             .collect::<Vec<_>>(),
         "stream": req.stream,
     });
@@ -52,14 +79,56 @@ pub fn build_request_body(req: &ChatRequest) -> Value {
     body
 }
 
-/// HTTP 状态 → 错误分类。404 可能是模型不存在也可能是地址错误,提示里带上两种可能。
+fn looks_like_vision_unsupported(body_snippet: &str) -> bool {
+    let lower = body_snippet.to_ascii_lowercase();
+    // 排除明显的 response_format 拒错(优先留给 JSON 模式降级重试)
+    if lower.contains("response_format") && !lower.contains("image") && !lower.contains("vision") {
+        return false;
+    }
+    [
+        "image_url",
+        "does not support image",
+        "not support image",
+        "unsupported image",
+        "vision",
+        "multimodal",
+        "multi-modal",
+        "unknown variant `image",
+        "content must be a string",
+        "expected a string",
+        "invalid type: sequence",
+        "cannot read image",
+        "no image support",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+}
+
+/// HTTP 状态 → 错误分类(无图片上下文)。
 pub fn classify_status(status: reqwest::StatusCode, body_snippet: &str) -> AiError {
+    classify_status_for_request(status, body_snippet, false)
+}
+
+/// HTTP 状态 → 错误分类。404 可能是模型不存在也可能是地址错误,提示里带上两种可能;
+/// 带图片请求收到 400/422 且服务端表明不支持多模态时归类为 Unsupported,避免误触发 JSON 模式降级。
+pub fn classify_status_for_request(
+    status: reqwest::StatusCode,
+    body_snippet: &str,
+    has_images: bool,
+) -> AiError {
     let code = match status.as_u16() {
         401 | 403 => AiErrorCode::AuthFailed,
         404 => AiErrorCode::ModelNotFound,
         408 | 504 => AiErrorCode::Timeout,
         429 => AiErrorCode::RateLimited,
         400 | 409 | 422 => {
+            if has_images && looks_like_vision_unsupported(body_snippet) {
+                return AiError::new(
+                    AiErrorCode::Unsupported,
+                    "当前模型可能不支持图片输入，请在弹窗顶部切换支持视觉的模型，或移除图片后重试",
+                )
+                .with_detail(truncate(body_snippet, 300));
+            }
             // 400 多为参数/模型名不合法;保留服务消息作为 detail
             return AiError::new(AiErrorCode::InvalidFormat, "服务拒绝了请求")
                 .with_detail(truncate(body_snippet, 300));
@@ -262,6 +331,42 @@ mod tests {
         let body = build_request_body(&req);
         assert_eq!(body["max_tokens"], 1024);
         assert_eq!(body["response_format"]["type"], "json_object");
+    }
+
+    #[test]
+    fn multimodal_message_serializes_as_openai_vision_parts() {
+        let msg = ChatMessage::user_with_images(
+            "提取待办",
+            vec!["data:image/png;base64,AAAA".into()],
+        );
+        let req = ChatRequest::new("gpt-4o", vec![ChatMessage::system("sys"), msg]);
+        assert!(req.has_images());
+        let body = build_request_body(&req);
+        assert_eq!(body["messages"][0]["content"], "sys");
+        let parts = body["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[0]["type"], "text");
+        assert_eq!(parts[0]["text"], "提取待办");
+        assert_eq!(parts[1]["type"], "image_url");
+        assert_eq!(parts[1]["image_url"]["url"], "data:image/png;base64,AAAA");
+        assert_eq!(parts[1]["image_url"]["detail"], "auto");
+    }
+
+    #[test]
+    fn classifies_vision_unsupported_400_distinct_from_response_format() {
+        let vision_err = classify_status_for_request(
+            reqwest::StatusCode::BAD_REQUEST,
+            r#"{"error":{"message":"unknown variant `image_url`, expected `text`"}}"#,
+            true,
+        );
+        assert_eq!(vision_err.code, AiErrorCode::Unsupported);
+
+        let rf_err = classify_status_for_request(
+            reqwest::StatusCode::BAD_REQUEST,
+            r#"{"error":{"message":"response_format json_object is not supported"}}"#,
+            true,
+        );
+        assert_eq!(rf_err.code, AiErrorCode::InvalidFormat);
     }
 
     #[test]

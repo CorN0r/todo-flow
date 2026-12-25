@@ -3,6 +3,7 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useTasks, useToggleMyDay, useUpdateTask } from '../hooks/useTasks';
 import { useUIStore } from '../stores/uiStore';
 import { TaskViewBody } from '../components/tasks/TaskViewBody';
+import { OrganizeWorkspace } from '../components/tasks/OrganizeWorkspace';
 import { PlannedWorkspace } from '../components/tasks/PlannedWorkspace';
 import { isFlowTaskView } from '../lib/taskView';
 import { TaskQuickAdd } from '../components/tasks/TaskQuickAdd';
@@ -66,8 +67,9 @@ export function DateFilterPage() {
   const setSortMode = useUIStore((s) => s.setSortMode);
   const taskViewMode = useUIStore((s) => s.taskViewMode);
   const setTaskViewMode = useUIStore((s) => s.setTaskViewMode);
-  const selectionMode = useUIStore((s) => s.selectionMode);
-  const exitSelection = useUIStore((s) => s.exitSelectionMode);
+  const organizeMode = useUIStore((s) => s.organizeMode);
+  const enterOrganizeMode = useUIStore((s) => s.enterOrganizeMode);
+  const exitOrganizeMode = useUIStore((s) => s.exitOrganizeMode);
   const setLastPlannedRange = useUIStore((s) => s.setLastPlannedRange);
   const showNewTask = useUIStore((s) => s.showQuickAdd);
   const setShowNewTask = useUIStore((s) => s.setShowQuickAdd);
@@ -85,14 +87,6 @@ export function DateFilterPage() {
   });
   const focusedDay = focusState.range === filter ? focusState.day : null;
   const setFocusedDay = (day: string | null) => setFocusState({ range: filter, day });
-
-  const handleToggleSelection = () => {
-    if (selectionMode) {
-      exitSelection();
-    } else {
-      useUIStore.getState().enterSelectionMode();
-    }
-  };
 
   const sortedAll = useMemo(() => sortTasks(tasks || [], sortMode), [tasks, sortMode]);
   const allTopLevel = useMemo(() => nestChildren(sortedAll), [sortedAll]);
@@ -166,7 +160,13 @@ export function DateFilterPage() {
   }, [planned, overdueTasks, plannedDueSubtasks]);
 
   const { filteredTasks, statusCounts, statusFilter, setStatusFilter } =
-    useDesktopTaskStatusFilter(topLevel, today, extraDetailIds);
+    useDesktopTaskStatusFilter(topLevel, {
+      today,
+      scope: planned ? 'planned' : 'all',
+      overrideFilter: navStatusFilter,
+      overrideKey: location.key,
+      extraDetailTaskIds: extraDetailIds,
+    });
 
   // 若用户在 7 天负荷条点击聚焦某一天，仅筛选展示该日
   const visibleTasks = useMemo(() => {
@@ -191,10 +191,6 @@ export function DateFilterPage() {
 
   const { scrollRef, scrolled, onScroll } = useScrollShadow();
 
-  useEffect(() => {
-    if (navStatusFilter) setStatusFilter(navStatusFilter);
-  }, [navStatusFilter, setStatusFilter]);
-
   // 侧边栏的“计划”记住本次会话里最后查看的范围
   useEffect(() => {
     if (isPlannedRange(filter)) setLastPlannedRange(filter);
@@ -210,6 +206,15 @@ export function DateFilterPage() {
           description="请检查数据库连接后重试"
         />
       </PageStateWrapper>
+    );
+  }
+
+  if (organizeMode) {
+    return (
+      <OrganizeWorkspace
+        contextLabel={planned ? '计划' : config.label}
+        onExit={exitOrganizeMode}
+      />
     );
   }
 
@@ -246,8 +251,8 @@ export function DateFilterPage() {
           sortMode={sortMode}
           onSortChange={setSortMode}
           onNewTask={() => setShowNewTask(true)}
-          selectionMode={selectionMode}
-          onToggleSelection={handleToggleSelection}
+          organizeMode={organizeMode}
+          onToggleOrganize={enterOrganizeMode}
           taskViewMode={taskViewMode}
           onViewChange={setTaskViewMode}
         />
