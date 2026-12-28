@@ -58,7 +58,23 @@ else
   log_fail "Snapshot files: $SNAP_COUNT (expected >= 3)"
 fi
 
-# 3. Frontend tests
+# 3. Frontend static checks & tests
+echo ""
+echo "--- Running TypeScript typecheck ---"
+if npx tsc -b --noEmit 2>&1; then
+  log_pass "TypeScript typecheck passed"
+else
+  log_fail "TypeScript typecheck failed"
+fi
+
+echo ""
+echo "--- Running ESLint ---"
+if npm run lint 2>&1; then
+  log_pass "ESLint passed"
+else
+  log_fail "ESLint failed"
+fi
+
 echo ""
 echo "--- Running frontend tests ---"
 if npx vitest run --reporter=dot 2>&1; then
@@ -67,13 +83,21 @@ else
   log_fail "Frontend tests failed"
 fi
 
-# 4. Rust tests compile check
+# 4. Rust tests & Clippy
 echo ""
 echo "--- Running Rust tests ---"
 if cargo test --manifest-path src-tauri/Cargo.toml 2>&1; then
   log_pass "Rust tests passed"
 else
   log_fail "Rust tests failed"
+fi
+
+echo ""
+echo "--- Running Rust Clippy ---"
+if cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings 2>&1; then
+  log_pass "Rust Clippy passed"
+else
+  log_fail "Rust Clippy failed"
 fi
 
 # Summary

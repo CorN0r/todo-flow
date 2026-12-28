@@ -123,7 +123,7 @@ export function StickyNote({ task, colors, rotation, onExpand }: StickyNoteProps
     if (x !== contextMenu.x || y !== contextMenu.y) {
       setContextMenu(prev => prev ? { ...prev, x, y } : null);
     }
-  }, [contextMenu?.x, contextMenu?.y]);
+  }, [contextMenu]);
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();

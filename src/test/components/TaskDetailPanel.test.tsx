@@ -27,6 +27,8 @@ vi.mock('../../hooks/useTasks', () => ({
   useDeleteTask: () => ({ mutate: vi.fn() }),
   useDuplicateTask: () => ({ mutate: vi.fn() }),
   useReorderTasks: () => ({ mutate: vi.fn() }),
+  useToggleMyDay: () => vi.fn(),
+  useTaskReminders: () => ({ data: [], isLoading: false }),
 }));
 
 vi.mock('../../hooks/useTags', () => ({

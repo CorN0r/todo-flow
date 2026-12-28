@@ -759,16 +759,19 @@ export function TaskDetail({ hasExternalClose, compactTop }: { hasExternalClose?
     }
   }, [selectedTaskId, queryClient]);
 
+  const detailTaskId = detail?.task.id;
+  const detailUpdatedAt = detail?.task.updated_at;
   useEffect(() => {
-    if (detail && selectedTaskId) {
+    const task = taskRef.current;
+    if (task && detailTaskId && selectedTaskId && task.id === detailTaskId) {
       const server = {
-        title: detail.task.title,
-        description: detail.task.description,
-        priority: detail.task.priority,
-        due_date: detail.task.due_date || '',
-        tag_ids: detail.task.tag_ids || [],
-        recurrence: detail.task.recurrence || '',
-        is_completed: detail.task.is_completed,
+        title: task.title,
+        description: task.description,
+        priority: task.priority,
+        due_date: task.due_date || '',
+        tag_ids: task.tag_ids || [],
+        recurrence: task.recurrence || '',
+        is_completed: task.is_completed,
       };
       // 使用函数式更新，在运行时保留本地已修改但尚未保存的字段，
       // 防止异步 doSave 返回后旧服务器数据覆盖用户新输入（快速连续选择时的回弹问题）
@@ -790,7 +793,7 @@ export function TaskDetail({ hasExternalClose, compactTop }: { hasExternalClose?
       });
       originalRef.current = server;
     }
-  }, [detail?.task.id, detail?.task.updated_at, selectedTaskId]);
+  }, [detailTaskId, detailUpdatedAt, selectedTaskId]);
 
   const buildSaveInput = useCallback((currentLocal: LocalState): UpdateTaskInput | null => {
     const task = taskRef.current;

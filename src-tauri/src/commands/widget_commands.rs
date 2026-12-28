@@ -495,7 +495,7 @@ pub fn set_widget_bounds(
             if let Ok(hwnd) = widget.hwnd() {
                 let ok = unsafe {
                     SetWindowPos(
-                        hwnd.0 as *mut std::ffi::c_void,
+                        hwnd.0,
                         std::ptr::null_mut(),
                         x,
                         y,

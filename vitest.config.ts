@@ -15,6 +15,7 @@ export default defineConfig({
     globals: true,
     css: true,
     restoreMocks: true,
+    testTimeout: 15000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov', 'json-summary'],

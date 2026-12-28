@@ -83,12 +83,12 @@ export function MobileCalendarPage() {
   const tagsById = useMemo(() => tagMap(tags), [tags]);
   const visibleTasks = useMemo(() => tasks.filter(isVisibleRootTask), [tasks]);
   const grouped = useMemo(() => tasksByDate(visibleTasks), [visibleTasks]);
-  const selected = new Date(`${selectedDate}T00:00:00`);
+  const selected = useMemo(() => new Date(`${selectedDate}T00:00:00`), [selectedDate]);
   const week = useMemo(() => {
     const start = startOfWeek(selected);
     return Array.from({ length: 7 }, (_, index) => addDays(start, index));
-  }, [selectedDate]);
-  const month = useMemo(() => monthDates(selected), [selectedDate]);
+  }, [selected]);
+  const month = useMemo(() => monthDates(selected), [selected]);
   const agendaTasks = grouped.get(selectedDate) ?? [];
   const title = `${selected.getFullYear()}.${String(selected.getMonth() + 1).padStart(2, '0')}`;
 

@@ -376,4 +376,31 @@ describe('MyDayAiPanel(AI 建议模式)', () => {
     await waitFor(() => expect(applySpy).toHaveBeenCalledTimes(1));
     expect(applySpy.mock.calls[0][0].proposalId).toBe(firstProposal);
   });
+
+  it('必做项数超过推荐项数时即时提示并禁用生成，调高推荐项数后恢复可点击', async () => {
+    setup({
+      tasks: [
+        buildTask({ id: 't1', title: '任务一' }),
+        buildTask({ id: 't2', title: '任务二' }),
+      ],
+    });
+    renderWithProviders(<MyDayAiPanel today={TODAY} myDayIds={new Set()} />);
+    await waitFor(() => expect(screen.getByText('任务一')).toBeInTheDocument());
+
+    // 将推荐项数设为 1，同时标记 2 项必做
+    await userEvent.click(screen.getByTestId('my-day-count-toggle'));
+    const control = within(screen.getByTestId('my-day-count-control'));
+    await userEvent.click(control.getByRole('button', { name: '1' }));
+
+    await userEvent.click(rowAction('任务一', '必做'));
+    await userEvent.click(rowAction('任务二', '必做'));
+
+    expect(screen.getByTestId('my-day-mandatory-limit-warning')).toHaveTextContent('已标记 2 项必做');
+    expect(screen.getByTestId('my-day-generate-button')).toBeDisabled();
+
+    // 调高推荐项数至 2 后警告消失且生成按钮恢复可用
+    await userEvent.click(control.getByRole('button', { name: '2' }));
+    expect(screen.queryByTestId('my-day-mandatory-limit-warning')).toBeNull();
+    expect(screen.getByTestId('my-day-generate-button')).not.toBeDisabled();
+  });
 });

@@ -115,7 +115,7 @@ pub fn sanitize_markdown_embedded_images(text: &str) -> (String, usize) {
         let after = &rest[pos..];
         // 找到 data URI 结束边界(Markdown `)`、HTML引号、空白或换行)
         let end = after
-            .find(|c: char| matches!(c, ')' | '"' | '\'' | '>' | ' ' | '\t' | '\r' | '\n'))
+            .find(|c: char| c.is_ascii_whitespace() || matches!(c, ')' | '"' | '\'' | '>'))
             .unwrap_or(after.len());
         let token = &after[..end];
         if token.contains(";base64,") {

@@ -302,11 +302,12 @@ mod tests {
         let file = std::env::temp_dir().join(format!("todoflow-handover-test-follow-{}.pid", std::process::id()));
         // “应用”约一秒后交棒;后继者要跑四秒左右
         let app = script("ping -n 2 127.0.0.1 >NUL & exit 87");
-        let successor = Command::new("ping").args(["-n", "4", "127.0.0.1"]).spawn().unwrap();
+        let mut successor = Command::new("ping").args(["-n", "4", "127.0.0.1"]).spawn().unwrap();
         write_pid(&file, successor.id()).unwrap();
 
         let started = Instant::now();
         let code = follow(&file, app);
+        let _ = successor.wait();
 
         assert_eq!(code, 0, "后继者的退出码要原样返回");
         assert!(

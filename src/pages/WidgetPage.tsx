@@ -253,15 +253,17 @@ export function WidgetPage() {
     pinned,
     hasActivePomo,
   });
-  stateRef.current = {
-    sizeMode,
-    widgetForm,
-    drawerHandleStyle,
-    drawerSide,
-    bubbleSize,
-    pinned,
-    hasActivePomo,
-  };
+  useLayoutEffect(() => {
+    stateRef.current = {
+      sizeMode,
+      widgetForm,
+      drawerHandleStyle,
+      drawerSide,
+      bubbleSize,
+      pinned,
+      hasActivePomo,
+    };
+  }, [sizeMode, widgetForm, drawerHandleStyle, drawerSide, bubbleSize, pinned, hasActivePomo]);
 
   const transitioningRef = useRef(false);
   const ignoreMovedUntilRef = useRef(0);
@@ -643,13 +645,8 @@ export function WidgetPage() {
     [commitWidgetBounds, getCompactWindowDims],
   );
 
-  const dockDrawerToSide = useCallback(
+  const alignDrawerWindow = useCallback(
     async (nextSide: DrawerSide, options?: { veil?: boolean }) => {
-      stateRef.current.drawerSide = nextSide;
-      setDrawerSide(nextSide);
-      getRepositories().settings.set('widget_drawer_side', nextSide).catch(() => {});
-      preExpandBoundsRef.current = null;
-      movedWhileExpandedRef.current = true;
       const useVeil = Boolean(options?.veil && !transitioningRef.current);
       if (useVeil) {
         transitioningRef.current = true;
@@ -700,6 +697,18 @@ export function WidgetPage() {
       }
     },
     [commitWidgetBounds],
+  );
+
+  const dockDrawerToSide = useCallback(
+    async (nextSide: DrawerSide, options?: { veil?: boolean }) => {
+      stateRef.current.drawerSide = nextSide;
+      setDrawerSide(nextSide);
+      getRepositories().settings.set('widget_drawer_side', nextSide).catch(() => {});
+      preExpandBoundsRef.current = null;
+      movedWhileExpandedRef.current = true;
+      await alignDrawerWindow(nextSide, options);
+    },
+    [alignDrawerWindow],
   );
 
   // ─── 跨 WebView 同步监听 ───
@@ -826,7 +835,9 @@ export function WidgetPage() {
     if (sizeMode === 'compact') {
       void applyCompactGeometry();
     } else if (widgetForm === 'drawer') {
-      void dockDrawerToSide(drawerSide);
+      preExpandBoundsRef.current = null;
+      movedWhileExpandedRef.current = true;
+      void alignDrawerWindow(drawerSide);
     } else {
       const dims = WIDGET_EXPANDED_WINDOW;
       void (async () => {

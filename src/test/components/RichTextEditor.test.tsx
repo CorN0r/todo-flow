@@ -90,19 +90,20 @@ describe('RichTextEditor', () => {
     expect(lastCall).toContain(dataUrl);
   });
 
-  // 已知问题：当前 safeSetHTMLContent 只提取顶层 <img>，段落内 data URL 图片在 insertContentAt 时
-  // 会经过 ProseMirror DOMParser 并被静默丢弃。启用该测试即开始回归验证。
-  it.skip('loads data URL images nested inside paragraphs', async () => {
-    const html = `<p>hello</p><p><img src="${dataUrl}" alt="dot"></p>`;
+  it('loads data URL images nested inside paragraphs', async () => {
+    const html = `<p>hello</p><p><img src="${dataUrl}" alt="dot"></p><p>before<img src="${dataUrl}" alt="inline">after</p>`;
     renderEditor({ value: html });
 
     await waitFor(() => {
-      const img = document.querySelector('.ProseMirror img');
-      expect(img).toBeInTheDocument();
+      const imgs = document.querySelectorAll('.ProseMirror img');
+      expect(imgs).toHaveLength(2);
     });
 
-    const img = document.querySelector('.ProseMirror img') as HTMLImageElement;
-    expect(img.src).toBe(dataUrl);
+    const imgs = Array.from(document.querySelectorAll('.ProseMirror img')) as HTMLImageElement[];
+    expect(imgs[0].src).toBe(dataUrl);
+    expect(imgs[1].src).toBe(dataUrl);
+    expect(document.querySelector('.ProseMirror')?.textContent).toContain('before');
+    expect(document.querySelector('.ProseMirror')?.textContent).toContain('after');
   });
 
   // MCP/CLI 创建的 agent 任务详情是纯文本(无 <p> 包裹),不能被丢弃
@@ -154,6 +155,11 @@ describe('RichTextEditor', () => {
       expect(screen.getByText('全屏编辑 · 描述')).toBeInTheDocument();
     });
 
+    const fullscreenEditor = document.querySelector('.ProseMirror.editor-fullscreen') as HTMLElement;
+    expect(fullscreenEditor).toBeInTheDocument();
+    await userEvent.click(fullscreenEditor);
+    await userEvent.type(fullscreenEditor, ' edited');
+
     const exitBtn = screen.getByText(/退出全屏/);
     await userEvent.click(exitBtn);
 
@@ -161,10 +167,11 @@ describe('RichTextEditor', () => {
       expect(screen.queryByText('全屏编辑 · 描述')).not.toBeInTheDocument();
     });
 
-    // 退出全屏后主编辑器应触发一次 onChange 并保留内容
+    // 退出全屏后主编辑器应触发一次 onChange 并保留原图片与新编辑内容
     await waitFor(() => {
       const lastCall = onChange.mock.calls.at(-1)?.[0] as string;
       expect(lastCall).toContain(dataUrl);
+      expect(lastCall).toContain('edited');
     });
   });
 

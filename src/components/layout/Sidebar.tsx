@@ -68,7 +68,7 @@ function SortableTagItem({ tag, onEdit, onDelete, onAddChild }: {
     if (x !== ctxMenu.x || y !== ctxMenu.y) {
       setCtxMenu(prev => prev ? { ...prev, x, y } : null);
     }
-  }, [ctxMenu?.x, ctxMenu?.y]);
+  }, [ctxMenu]);
 
   return (
     <>

@@ -241,6 +241,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
   const scopeEmpty = selectedTagIds.length > 0 && !preparing && !!preview && candidates.length === 0;
   const scopeChipsVisible = scopeOpen || scopeEmpty;
   const targetCount = session?.targetCount ?? 3;
+  const mandatoryExceedsTarget = mandatoryCount > targetCount;
   const progress = (
     <div className="flex flex-wrap items-center gap-2" data-testid="my-day-progress">
       <span className={cn('inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap tabular-nums', TEXT_SECONDARY)}>
@@ -303,7 +304,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
             <button
               type="button"
               onClick={generate}
-              disabled={preparing || candidates.length === 0 || adopting}
+              disabled={preparing || candidates.length === 0 || adopting || mandatoryExceedsTarget}
               className={GHOST_BUTTON}
               data-testid="my-day-generate-button"
             >
@@ -604,7 +605,7 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
             <button
               type="button"
               onClick={generate}
-              disabled={preparing || candidates.length === 0 || adopting}
+              disabled={preparing || candidates.length === 0 || adopting || mandatoryExceedsTarget}
               className={cn(PRIMARY_BUTTON, 'shrink-0')}
               data-testid="my-day-generate-button"
             >
@@ -612,6 +613,18 @@ export function MyDayAiPanel({ today, myDayIds }: { today: string; myDayIds: Set
               生成建议
             </button>
           ))}
+        </div>
+      )}
+      {mandatoryExceedsTarget && (
+        <div
+          className="flex items-start gap-1.5 rounded-lg bg-[var(--signal-warning-soft)] px-3 py-1.5 text-[12px]"
+          role="alert"
+          data-testid="my-day-mandatory-limit-warning"
+        >
+          <AlertTriangle size={12} className="mt-0.5 shrink-0 text-[var(--signal-warning)]" />
+          <span className={TEXT_MAIN}>
+            已标记 {mandatoryCount} 项必做，超过每次推荐上限（{targetCount} 项）；请取消部分必做或调高推荐项数。
+          </span>
         </div>
       )}
       {hasResult && generating && progress}

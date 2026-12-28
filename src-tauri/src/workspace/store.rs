@@ -452,7 +452,7 @@ mod tests {
             store.set(id, "key").unwrap();
         }
 
-        let outcome = delete_files_with(dir.path(), &target, &[other.clone()], &store).unwrap();
+        let outcome = delete_files_with(dir.path(), &target, std::slice::from_ref(&other), &store).unwrap();
         assert!(outcome.leftover.is_none());
         assert!(!registry::data_dir_of(dir.path(), &target).exists());
         // 只清除别的剩余工作区没在用的密钥
@@ -478,7 +478,7 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("attachments").join("task")).unwrap();
         registry::save(dir.path(), &registry::rebuild(dir.path())).unwrap();
 
-        let outcome = delete_files_with(dir.path(), &default, &[other.clone()], &FakeStore::default()).unwrap();
+        let outcome = delete_files_with(dir.path(), &default, std::slice::from_ref(&other), &FakeStore::default()).unwrap();
         assert!(outcome.leftover.is_none());
         assert!(!target_db.exists());
         assert!(!dir.path().join("attachments").exists());
@@ -501,7 +501,7 @@ mod tests {
 
         // 模拟另一个进程正开着这个数据库
         let holder = db::connection::open(&registry::db_path_of(dir.path(), &target)).unwrap();
-        let err = delete_files_with(dir.path(), &target, &[other.clone()], &store)
+        let err = delete_files_with(dir.path(), &target, std::slice::from_ref(&other), &store)
             .err()
             .expect("deletion must be refused while the database is in use");
         assert!(matches!(err, AppError::Validation(ref msg) if msg.contains("正在被其他程序使用")));
@@ -511,7 +511,7 @@ mod tests {
         drop(holder);
 
         // 占用解除后可以删除
-        delete_files_with(dir.path(), &target, &[other.clone()], &store).unwrap();
+        delete_files_with(dir.path(), &target, std::slice::from_ref(&other), &store).unwrap();
         assert!(!registry::data_dir_of(dir.path(), &target).exists());
         assert!(!store.exists("only-target").unwrap());
     }

@@ -307,11 +307,11 @@ pub fn build_context(
         user_note,
         totals: PreparedTotals {
             total_root_groups,
-            included_root_groups: included_root_groups,
+            included_root_groups,
             total_subtask_facts,
             included_subtask_facts,
             total_records,
-            included_records: included_records,
+            included_records,
             truncated_records,
         },
         sources,
@@ -447,7 +447,7 @@ pub fn build_review_request(model_id: &str, ctx: &PreparedReviewContext, stream:
 pub fn check_request_size(req: &ChatRequest) -> Result<(), AiError> {
     let body = build_request_body(req);
     let size = serde_json::to_string(&body)
-        .map(|s| s.as_bytes().len())
+        .map(|s| s.len())
         .unwrap_or(usize::MAX);
     if size > MAX_REQUEST_BODY_BYTES {
         return Err(AiError::new(

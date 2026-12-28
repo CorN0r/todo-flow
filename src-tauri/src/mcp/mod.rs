@@ -261,7 +261,7 @@ impl TodoFlowServer {
     /// 列出所有标签(含颜色与嵌套结构)
     #[tool(description = "列出全部标签,包含颜色、任务数、子标签树。")]
     pub fn list_tags(&self) -> ToolResult {
-        run_tool(self, "获取标签", |conn| handlers::list_tags(conn))
+        run_tool(self, "获取标签", handlers::list_tags)
     }
 
     /// 创建标签

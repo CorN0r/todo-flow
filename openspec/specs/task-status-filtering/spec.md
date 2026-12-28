@@ -7,7 +7,11 @@
 ## Requirements
 
 ### Requirement: Canonical task status views
-系统 MUST 为未归档根任务提供 `all`、`active`、`completed`、`suspended`、`abandoned` 和 `overdue` 六种单选筛选视图，并使用共享判定逻辑。
+系统 MUST 为未归档根任务提供 `incomplete`（未完成：进行中 + 已挂起）、`all`、`active`、`completed`、`suspended`、`abandoned` 和 `overdue` 七种单选筛选视图，并使用共享判定逻辑。
+
+#### Scenario: Incomplete view shows unfinished actionable and suspended tasks
+- **WHEN** 用户选择“未完成”筛选（桌面端默认）
+- **THEN** 系统仅显示未完成且未放弃的根任务（包含进行中与已挂起），隐藏已完成与已放弃任务
 
 #### Scenario: Active view hides non-actionable tasks
 - **WHEN** 用户选择“进行中”筛选
@@ -44,16 +48,20 @@
 - **WHEN** 根任务匹配当前状态且包含子任务
 - **THEN** 系统保留其子任务层级作为上下文，但不把子任务单独计入根任务状态计数
 
-### Requirement: Desktop task collection pages share one filter experience
-系统 SHALL 在我的一天、全部任务、计划的各日期范围和标签页面提供同一套桌面状态筛选行为，并让筛选结果适用于列表、便签墙、一体式、看板和四象限视图。
+### Requirement: Desktop task collection pages provide scoped filter experience
+系统 SHALL 在我的一天、全部任务、计划的各日期范围和标签页面提供同一套桌面状态筛选控件，并让筛选结果适用于列表、便签墙、一体式、看板和四象限视图；各页面作用域（如 `myday`、`date:all`、`date:<range>`、`tag:<id>`）独立记忆各自的筛选状态。
 
-#### Scenario: Filter persists across desktop collection pages
-- **WHEN** 用户在一个桌面任务集合页选择状态后导航到另一个受支持的任务集合页
-- **THEN** 系统在当前应用会话中保留该状态选择，并按新页面的基础范围重新计算结果
+#### Scenario: Filter is scoped per desktop collection page
+- **WHEN** 用户在一个桌面任务集合页切换状态筛选后导航到另一个受支持的任务集合页
+- **THEN** 系统按各自页面作用域独立保留筛选状态，互不污染；从回顾页等入口跳转时可携带一次性筛选覆盖而不覆盖目标页后续手动选择
 
-#### Scenario: Desktop app starts unfiltered
-- **WHEN** 用户重新加载或重新启动桌面应用
-- **THEN** 状态筛选默认为“全部”
+#### Scenario: Desktop collection pages default to incomplete
+- **WHEN** 用户首次打开某个桌面任务集合页或重启桌面应用
+- **THEN** 状态筛选默认为“未完成”（进行中 + 已挂起），并在切换为非默认状态时提供一键恢复默认的快捷重置按钮
+
+#### Scenario: Overdue pill provides zero-click focus toggle
+- **WHEN** 当前页面基础范围内存在逾期任务（或当前处于逾期筛选）
+- **THEN** 筛选区旁显示独立的“逾期”警示胶囊；点击可一键聚焦逾期任务，再次点击返回默认筛选
 
 #### Scenario: Compact layout does not collide with title actions
 - **WHEN** 桌面标题栏没有足够宽度展示完整状态入口

@@ -197,7 +197,7 @@ fn resolve_with(
         .filter(|w| w.id != active_id && !w.pending_delete)
         .cloned()
         .collect();
-    others.sort_by(|a, b| recency(b).cmp(&recency(a)));
+    others.sort_by_key(|w| std::cmp::Reverse(recency(w)));
     candidates.extend(others);
 
     let mut first_failure: Option<(String, AppError)> = None;

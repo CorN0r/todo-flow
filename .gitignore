@@ -10,4 +10,6 @@ src-tauri/target/
 *.tmp
 *.zip
 artifacts/
+_dev-artifacts/
+docs/design-source/
 .zcode/

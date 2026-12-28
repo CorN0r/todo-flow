@@ -372,7 +372,7 @@ pub fn get_review(conn: &Connection, scope: &ReviewScope) -> Result<Option<Saved
             SOURCE_FIELDS
         ),
         params![scope.scope_key],
-        |row| row_to_saved_review(row),
+        row_to_saved_review,
     );
     let mut review = match result {
         Ok(review) => review,
@@ -561,7 +561,7 @@ pub fn save_review(conn: &Connection, req: &SaveReviewRequest) -> Result<(SavedR
                 SOURCE_FIELDS
             ),
             params![scope.scope_key],
-            |row| row_to_saved_review(row),
+            row_to_saved_review,
         )
         .map_err(AppError::Database)?;
 
@@ -737,7 +737,7 @@ mod tests {
         complete(&conn, &task);
 
         // 按标签筛选:命中
-        let scope = compute_scope("day", &today(), &[tag_id.clone()]).unwrap();
+        let scope = compute_scope("day", &today(), std::slice::from_ref(&tag_id)).unwrap();
         let facts = get_review_facts(&conn, &scope).unwrap();
         assert_eq!(facts.completed_root.len(), 1);
 

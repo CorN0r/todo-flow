@@ -174,6 +174,28 @@ describe('myDayPlanStore 会话生命周期', () => {
     expect(session?.preview?.candidates).toHaveLength(0);
   });
 
+  it('切换标签范围后自动清理落在新候选范围外的必做与排除约束', async () => {
+    const { repositories, state } = createMemoryRepositories({
+      tasks: [
+        buildTask({ id: 'tA', title: '工作任务', tag_ids: ['tagA'] }),
+        buildTask({ id: 'tB', title: '生活任务', tag_ids: ['tagB'] }),
+        buildTask({ id: 'tAB', title: '跨标签任务', tag_ids: ['tagA', 'tagB'] }),
+      ],
+    });
+    state.aiDefaultModel = 'model-1';
+    setRepositoriesForTesting(repositories);
+
+    await useMyDayPlanStore.getState().prepare(TODAY, { tagIds: ['tagA'] });
+    useMyDayPlanStore.getState().toggleMandatory(TODAY, 'tA');
+    useMyDayPlanStore.getState().toggleExcluded(TODAY, 'tAB');
+
+    // 切到 tagB：tA 落在新范围外应被清理，tAB 仍在范围内应保留
+    await useMyDayPlanStore.getState().prepare(TODAY, { tagIds: ['tagB'] });
+    const session = useMyDayPlanStore.getState().sessions[TODAY];
+    expect(session?.mandatory).toEqual([]);
+    expect(session?.excluded).toEqual(['tAB']);
+  });
+
   it('子任务替换:默认前 5,换入遗漏项时移出末位,移出后可再纳入', async () => {
     const root = buildTask({ id: 'r1', title: '根任务' });
     const children = Array.from({ length: 7 }, (_, i) =>

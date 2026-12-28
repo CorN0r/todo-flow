@@ -992,7 +992,7 @@ mod tests {
         let backup_lost = task(&backup, &lost);
         let kept_before = task(&current, &preview_id(&backup, "已有的"));
 
-        let counts = recover(&current, &backup, &[lost.clone()], false).unwrap();
+        let counts = recover(&current, &backup, std::slice::from_ref(&lost), false).unwrap();
 
         assert_eq!(counts.recovered, 1);
         assert_eq!(counts.replaced, 0);
@@ -1043,7 +1043,7 @@ mod tests {
         )
         .unwrap();
 
-        let counts = recover(&origin, &backup, &[messy.clone()], false).unwrap();
+        let counts = recover(&origin, &backup, std::slice::from_ref(&messy), false).unwrap();
 
         assert_eq!(
             counts,
@@ -1067,7 +1067,7 @@ mod tests {
         add_task(&backup, "不相关的", None, false);
 
         // 只勾父任务:下级全部带回
-        let counts = recover(&current, &backup, &[parent.clone()], false).unwrap();
+        let counts = recover(&current, &backup, std::slice::from_ref(&parent), false).unwrap();
         assert_eq!(counts.recovered, 2);
         assert_eq!(
             task(&current, &child).parent_task_id.as_deref(),
@@ -1095,7 +1095,7 @@ mod tests {
         // 本库的"工作"是删除后重建的,ID 与备份里的不同
         let local_shared = add_tag(&current, "工作", "#999999");
 
-        recover(&current, &backup, &[lost.clone()], false).unwrap();
+        recover(&current, &backup, std::slice::from_ref(&lost), false).unwrap();
 
         let rebuilt: (String, String) = current
             .query_row(
@@ -1180,7 +1180,7 @@ mod tests {
             )
             .unwrap();
 
-        recover(&current, &backup, &[lost.clone()], false).unwrap();
+        recover(&current, &backup, std::slice::from_ref(&lost), false).unwrap();
 
         let count = |sql: &str| -> i64 {
             current
@@ -1326,8 +1326,7 @@ mod tests {
         let before = fingerprint(&current);
 
         let err = recover(&current, &backup, &[lost], true)
-            .err()
-            .expect("conflicting reviews must abort");
+            .expect_err("conflicting reviews must abort");
         assert!(err.to_string().contains("同一回顾范围的不同文稿"), "{err}");
         // 任务也没有被带回:整次找回是原子的
         assert_eq!(fingerprint(&current), before);

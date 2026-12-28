@@ -534,7 +534,7 @@ pub async fn ai_verify_model(
         Some(&model_entry_id),
         &format!("{} ({})", connection.name, model.model_id),
         if outcome.passed { "success" } else { "failed" },
-        outcome.error.as_ref().map(|e| serde_json::to_value(&e.code).unwrap_or_default().as_str().unwrap_or("internal").to_string()).as_deref(),
+        outcome.error.as_ref().map(|e| serde_json::to_value(e.code).unwrap_or_default().as_str().unwrap_or("internal").to_string()).as_deref(),
         Some(outcome.duration_ms as i64),
         outcome.usage.as_ref(),
     )?;
@@ -786,12 +786,9 @@ async fn generate_inner(
                     None,
                 )?;
             } else {
-                let code = serde_json::to_value(&e.code)
-                    .unwrap_or_default()
-                    .to_string()
-                    .trim_matches('"')
-                    .to_string();
-                record_failure(&code, None)?;
+                let code = serde_json::to_value(e.code)
+                    .unwrap_or_default();
+                record_failure(code.as_str().unwrap_or("internal"), None)?;
             }
             return Err(e);
         }
@@ -1014,19 +1011,14 @@ pub async fn ai_polish_description(
                 )?;
             }
             Err(e) => {
+                let code_val = serde_json::to_value(e.code).unwrap_or_default();
                 let _ = crate::ai::diagnostics::record_invocation(
                     &conn,
                     "polish",
                     Some(&model.id),
                     &snapshot,
                     if e.code == AiErrorCode::Cancelled { "cancelled" } else { "failed" },
-                    Some(
-                        &serde_json::to_value(&e.code)
-                            .unwrap_or_default()
-                            .to_string()
-                            .trim_matches('"')
-                            .to_string(),
-                    ),
+                    Some(code_val.as_str().unwrap_or("internal")),
                     Some(started.elapsed().as_millis() as i64),
                     None,
                 );
@@ -1283,19 +1275,14 @@ pub async fn ai_generate_review(
                 )?;
             }
             Err(e) => {
+                let code_val = serde_json::to_value(e.code).unwrap_or_default();
                 let _ = crate::ai::diagnostics::record_invocation(
                     &conn,
                     "review",
                     Some(&model.id),
                     &snapshot,
                     if e.code == AiErrorCode::Cancelled { "cancelled" } else { "failed" },
-                    Some(
-                        &serde_json::to_value(&e.code)
-                            .unwrap_or_default()
-                            .to_string()
-                            .trim_matches('"')
-                            .to_string(),
-                    ),
+                    Some(code_val.as_str().unwrap_or("internal")),
                     Some(started.elapsed().as_millis() as i64),
                     None,
                 );
@@ -1507,11 +1494,7 @@ pub async fn ai_generate_intake(
         }
         Err(e) => {
             if let Ok(conn) = state.db() {
-                let code = serde_json::to_value(&e.code)
-                    .unwrap_or_default()
-                    .to_string()
-                    .trim_matches('"')
-                    .to_string();
+                let code_val = serde_json::to_value(e.code).unwrap_or_default();
                 let _ = crate::ai::diagnostics::record_invocation(
                     &conn,
                     "intake",
@@ -1522,7 +1505,7 @@ pub async fn ai_generate_intake(
                     } else {
                         "failed"
                     },
-                    Some(&code),
+                    Some(code_val.as_str().unwrap_or("internal")),
                     Some(started.elapsed().as_millis() as i64),
                     None,
                 );

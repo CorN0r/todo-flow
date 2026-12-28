@@ -1,4 +1,5 @@
 import type { Attachment } from '../../types/attachment';
+import { todayISO } from '../../lib/date';
 import type { Habit, HabitLog, HabitWithStats } from '../../types/habit';
 import type { Tag, TagWithCount } from '../../types/tag';
 import type { Task, TaskReminder } from '../../types/task';
@@ -63,7 +64,7 @@ function now() {
 }
 
 function today() {
-  return new Date().toISOString().slice(0, 10);
+  return todayISO();
 }
 
 function createId(prefix: string, state: MemoryRepositoryState) {

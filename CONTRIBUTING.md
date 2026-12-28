@@ -39,11 +39,9 @@ npm run check            # 运行完整自检（scripts/self-check.ps1）
 1. Fork 本仓库并从 `master` 切出功能或修复分支（如 `feat/xxx` 或 `fix/xxx`）。
 2. 提交信息使用中文，遵循语义前缀（如 `feat:`、`fix:`、`refactor:`、`docs:`、`test:`），一个提交聚焦一件事。
 3. 功能或缺陷修复请同步补充单元测试 / 回归测试；如涉及快照变更请确认差异后再更新快照。
-4. 提交 PR 前请确保通过：
+4. 提交 PR 前请确保通过全量自检（含 TypeScript 类型检查、ESLint、前端 Vitest、Rust 测试与严格 Clippy）：
    ```bash
-   npm run lint
+   npm run check
    npm run build
-   npm test
-   npm run test:rust
    ```
 5. 在 PR 描述中简要说明改动背景、影响范围以及验证方式，界面改动建议附带截图。

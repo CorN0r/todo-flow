@@ -18,7 +18,7 @@ TodoFlow is a local-first Windows desktop TODO & focus management app built with
 | State — server | TanStack Query v5 |
 | State — client | Zustand v5 |
 | Routing | react-router-dom v7 (`MemoryRouter`) |
-| Database | SQLite via `rusqlite` 0.32 (bundled, WAL mode, schema `user_version = 19`) |
+| Database | SQLite via `rusqlite` 0.32 (bundled, WAL mode, schema `user_version = 20`) |
 | Rich text | TipTap 2 / ProseMirror |
 | Drag & virtual list | `@dnd-kit` + `@tanstack/react-virtual` |
 | Icons / Toast / Motion | `lucide-react`, `sonner`, `motion` |
@@ -43,7 +43,7 @@ npm run test:updated-snapshots # Update Vitest snapshots
 npm run test:rust           # Rust tests (cd src-tauri && cargo test: lib + integration + mcp_stdio E2E)
 npm run test:all            # Frontend coverage + Rust tests
 npm run lint                # ESLint (flat config)
-npm run check               # Full self-check script (scripts/self-check.ps1)
+npm run check               # Full self-check script (tsc, ESLint, Vitest, cargo test, cargo clippy -D warnings)
 npm run analyze             # Bundle analysis (ANALYZE=true build + scripts/analyze-bundle.mjs)
 
 # Manual live-network acceptance suites (real DB + real Windows credentials):
@@ -230,8 +230,8 @@ Pages no longer rely on a single `<main>` outer scroll wrapper. Instead, `<main>
 ```
 src/
 ├── components/
-│   ├── ai/            AiModelSettings (incl. 1-click sequential 3-step verify), BreakdownPanel,
-│   │                  PolishPanel, useElapsedSeconds
+│   ├── ai/            AiModelSettings (incl. 1-click sequential 3-step verify), AiIntakeDialog,
+│   │                  BreakdownPanel, PolishPanel, useElapsedSeconds
 │   ├── attachments/   AttachmentZone, ImageLightbox
 │   ├── calendar/      MonthView, WeekView, DayView (7-day load strip), CalendarBacklogRail
 │   ├── layout/        Sidebar, Header, PageShell, TaskDetailPanel
@@ -248,6 +248,7 @@ src/
 │   │                  TaskDetail (fixed header + content/progress tabs + inline subtask creator),
 │   │                  UnifiedLayout, KanbanBoard (folding scroll / dual-pane pin), MatrixBoard,
 │   │                  BoardTaskCard, PlannedWorkspace (5 windows / 7-day strip / overdue shelf),
+│   │                  OrganizeWorkspace, OrganizeContextMenus,
 │   │                  StickyWall, StickyNote, ExpandedNote, taskCardContext (HideMyDayBadgeContext),
 │   │                  SubtaskActionMenu (+ SubtaskStatusButton), SubtaskDateChip,
 │   │                  SubtaskDescription, SubtaskReminderButton, progress/ProgressTab
@@ -264,6 +265,7 @@ src/
 │                      sortTasks.ts, taskOrder.ts, taskStatusFilter.ts, taskView.ts, tagTree.ts,
 │                      subtask.ts, calendarHelpers.ts, myDaySuggestions.ts, noteCountdown.ts,
 │                      bubble.ts, windowGeometry.ts, widgetTasks.ts, aiErrors.ts, html.ts,
+│                      intakeFiles.ts, listDragInsertion.ts, organize.ts,
 │                      nlp.ts + nlp/ (index, extractors, numbers, protected, types)
 ├── mobile/            MobileApp, MobileNavigation, MobilePrimitives, MobileQuickAddSheet,
 │                      MobileTaskCard, MobileTaskActionSheet, MobileTaskDetailSheet,
@@ -273,7 +275,7 @@ src/
 │                      WidgetPage, PomodoroWidgetPage, NotePage, ReminderAlertPage
 ├── platform/          appSurface.ts
 ├── stores/            uiStore, calendarStore, pomodoroStore, shortcutStore,
-│                      breakdownStore, polishStore, myDayPlanStore, progressDraftStore, reviewStore
+│                      breakdownStore, polishStore, myDayPlanStore, intakeStore, progressDraftStore, reviewStore
 ├── sync-client/       engine.ts, conflicts.ts, repository.ts
 ├── sync-server/       api.ts, store.ts, types.ts (reference sync server)
 └── types/             task, tag, attachment, habit, note, pomodoro, progress, shortcuts
@@ -283,10 +285,10 @@ src-tauri/src/
 ├── bin/mcp.rs         todoflow-mcp dual MCP stdio server + CLI binary entry
 ├── lib.rs             Window setup, tray, global shortcuts, invoke_handler, exit cleanup
 ├── ai/                adapter/openai_chat, gateway, probe, presets, config_repo, credentials,
-│                      breakdown, apply, polish, my_day, my_day_apply, review, diagnostics, error
+│                      breakdown, apply, polish, my_day, my_day_apply, intake, intake_apply, review, diagnostics, error
 ├── commands/          task, reminder, alert, tag, attachment, settings, shortcut, widget, note,
 │                      stats, habit, sync, workspace, backup_recovery, progress, ai, ai_my_day
-├── db/                connection, migrations (v19), task_repo, reminder_repo, tag_repo,
+├── db/                connection, migrations (v20), task_repo, reminder_repo, tag_repo,
 │                      attachment_repo, habit_repo, task_note_repo, sync_repo,
 │                      progress_repo, history_repo, review_repo, recovery_repo
 ├── mcp/               mod.rs (9 #[tool] handlers), handlers.rs, cli.rs, target.rs
@@ -348,6 +350,9 @@ Four-stage modular parser in `src/lib/nlp/` (`types.ts`, `protected.ts`, `number
 - **Route = scope, `uiStore.taskViewMode` = view**: `list | wall | unified | kanban | matrix` (persisted in `localStorage`). Pages render via `TaskViewBody`; `lib/taskView.ts` determines flow vs full-height canvas layout (`isFlowTaskView`).
 - **`setTaskViewMode` side effects live in `uiStore`**: Leaving `unified` clears `selectedTaskId`; entering `kanban`/`matrix` exits selection mode.
 - **Legacy redirects (`App.tsx`)**: `/` → `/myday`; `/kanban`, `/matrix` → `/date/all` with corresponding view; `/focus-stats` → `/dashboard` (`state: { tab: 'focus' }`).
+- **Task status filtering (`useDesktopTaskStatusFilter`, `TaskStatusFilterControl`, `uiStore`)**: Defaults to `'incomplete'` (`active` + `suspended`), scoped per page (`myday`, `date:*`, `tag:*`) so navigating between pages never cross-contaminates filters; exposes a zero-click independent overdue pill when overdue tasks exist, an inline reset-to-default button, and one-time override when navigating from ReviewPage.
+- **Visual Organize Workspace (`OrganizeWorkspace.tsx`, `OrganizeContextMenus.tsx`, `src/lib/organize.ts`)**: Full-screen workspace launched from `PageTitle` with static two-state header (filter/scope vs multi-select batch actions), drag reparenting/reordering/tag-drop (`Shift` toggles replace vs append, inline tag creation), context menus, and atomic undo/redo (`Ctrl+Z`/`Ctrl+Y`). Backend `task_repo::reorder` supports cross-parent moves while enforcing the 2-level subtask depth invariant.
+- **List drag insertion (`src/lib/listDragInsertion.ts`, `TaskList.tsx`)**: Continuous vertical gap slot mapping with 64px max span for expanded cards. Clicking a task title opens detail directly; inline title edit uses a hover/focus pencil button.
 - **Detail panel visibility**:
   - `useDesktopTaskStatusFilter` clears `selectedTaskId` if it leaves the visible filtered set (unless whitelisted via extra IDs, e.g., MyDay planning candidates).
   - `TaskDetailPanel` suppresses the slide-in panel ONLY when `taskViewMode === 'unified'` AND the current route is a unified host route (`/myday`, `/date/*`, `/tag/*`). Clicking tasks from Calendar, Dashboard, Search, or Review always opens the slide-in panel cleanly.
@@ -404,7 +409,8 @@ Four-stage modular parser in `src/lib/nlp/` (`types.ts`, `protected.ts`, `number
 
 ## AI Model Access (BYOK)
 
-Implemented across `src-tauri/src/ai/`, `commands/ai_commands.rs` (25 commands), `commands/ai_my_day_commands.rs` (5 commands), `src/components/ai/`, `src/components/myday/`, and `src/stores/{breakdownStore,polishStore,myDayPlanStore,reviewStore}.ts`.
+Implemented across `src-tauri/src/ai/`, `commands/ai_commands.rs`, `commands/ai_my_day_commands.rs`, `src/components/ai/`, `src/components/myday/`, and `src/stores/{breakdownStore,polishStore,myDayPlanStore,intakeStore,reviewStore}.ts`.
+- **AI Task Intake (`ai/intake.rs`, `ai/intake_apply.rs`, `AiIntakeDialog.tsx`, `intakeStore.ts`, `intakeFiles.ts`)**: Accepts free text + up to 5 Markdown/text docs (≤ 16,000 chars total, ≤ 200 KB each) + up to 4 images (`Ctrl+V` paste supported, ≤ 2 MB each / ≤ 6 MB total) with per-run model override, streaming progress that survives closing the dialog, and idempotent batch apply via `ai_intake_apply_receipts` (v20) with undo.
 
 - **Credentials**: Stored ONLY in Windows Credential Manager (`keyring` entry `com.todoflow.desktop/ai/<connection_id>`). SQLite stores only `credential_version` (part of verification fingerprint). Write credential before committing DB config with rollback compensation; frontend never sees plaintext keys.
 - **One-click sequential verification (`useVerifyAiModelAll`)**: Runs `basic` → `streaming` → `breakdown` in order, halting immediately if `basic` fails; each capability can also be re-verified individually.
@@ -440,9 +446,9 @@ Implemented across `src-tauri/src/ai/`, `commands/ai_commands.rs` (25 commands),
 
 ---
 
-## Database Schema (Migration v19) & Settings Keys
+## Database Schema (Migration v20) & Settings Keys
 
-### Core Tables (`src-tauri/src/db/migrations.rs`, `LATEST_USER_VERSION = 19`)
+### Core Tables (`src-tauri/src/db/migrations.rs`, `LATEST_USER_VERSION = 20`)
 
 - `tasks`: id, title, description, is_completed, is_archived, is_suspended, is_abandoned, is_pinned, priority (0–4), due_date, reminder, parent_task_id (self-ref CASCADE), sort_order, recurrence (JSON), my_day_date, source (`'agent'` or NULL), reminded, created_at, updated_at + sync columns (`deleted_at`, `server_revision`, `local_revision`, `last_modified_device_id`, `sync_status`)
 - `task_tags`: `(task_id, tag_id)` composite PK (sole source of truth for multi-tag; `tasks.tag_id` is legacy/deprecated)
@@ -455,6 +461,7 @@ Implemented across `src-tauri/src/ai/`, `commands/ai_commands.rs` (25 commands),
 - `ai_connections`, `ai_models`, `ai_model_verifications`, `ai_invocations`, `ai_apply_receipts` (v17, local-only)
 - `ai_my_day_plans` (v18, local-only, 30-day retention)
 - `task_progress_records`, `task_state_events`, `task_history_coverage`, `period_reviews`, `progress_save_receipts` (v19, local-only)
+- `ai_intake_apply_receipts` (v20, local-only, idempotency receipts for AI Task Intake apply)
 
 ### Settings Keys (SQLite `settings` table)
 
@@ -499,9 +506,8 @@ Implemented across `src-tauri/src/ai/`, `commands/ai_commands.rs` (25 commands),
 ### Critical Invariants (NEVER VIOLATE)
 
 1. **CSP `img-src` MUST include `data:`** (`tauri.conf.json` → `app.security.csp`). Pasted/dropped images are base64 `data:` URLs; dev mode does not enforce Tauri CSP, so missing `data:` passes in dev and breaks all images in release builds.
-2. **ProseMirror's DOMParser strips `<img>` tags with `data:` URLs.**
-   - NEVER pass `content: htmlWithImages` to `useEditor()` and NEVER call `editor.commands.setContent(htmlWithImages)` or `insertContentAt` with raw HTML containing images.
-   - Always use `safeSetHTMLContent()` (parses via browser `DOMParser`, extracts images, dispatches image nodes directly).
+2. **Base64 `data:` images in ProseMirror**:
+   - Configure `Image.configure({ allowBase64: true })` AND continue loading external HTML updates through `safeSetHTMLContent()` (which parses via browser `DOMParser`, extracts top-level and paragraph-nested `<img>` nodes, and dispatches image nodes directly without losing plain text or nested images).
    - Paste uses `ImagePasteHandler` plugin; Tauri file drag-drop registers `getCurrentWindow().onDragDropEvent` ONCE via `editorRef` and chunks base64 encoding in 8192-byte slices.
    - Multi-image inserts guard against sync wipes with module-level `pendingImageInserts` counter.
 3. **Memoize extensions**: `useMemo(() => SHARED_EXTENSIONS(placeholder), [placeholder])`.
@@ -521,7 +527,7 @@ Implemented across `src-tauri/src/ai/`, `commands/ai_commands.rs` (25 commands),
 5. **TanStack Query invalidation**: Use helpers in `src/lib/queryKeys.ts` (`invalidateTasks`, `invalidateTask`, `invalidateTags`, `invalidateHabits`, `invalidateDashboardStats`, `invalidateTaskNotes`, `invalidateReminders`). Note `['task', id]` is separate from `['tasks', ...]` — always invalidate both when backend writes mutate subtasks/details.
 6. **Delete & Undo**: Clear `setSelectedTaskId(null)` BEFORE `deleteTask.mutate(id)`. Undo toast (8s) MUST recreate with `description` and full metadata for both parent and every child (`buildSubtaskRestoreInput` + `getSubtaskStatusRestorePatch`).
 7. **Shortcuts**: Canonical definitions in `src/types/shortcuts.ts` (`SHORTCUT_DEFS`: `global-show-window` `Ctrl+Shift+T`, `global-toggle-notes` `Alt+D`, `command-palette` `Ctrl+K`, `toggle-sidebar` `Ctrl+B`, `new-task` `N`, `pomodoro-toggle` `Ctrl+Shift+P`). Browser shortcuts (`Ctrl+P/S/U/R/H/J/D/O/T/W/N`, `F1/F3/F5/F11/F12`, `Alt+←/→`, non-input `Backspace`) are globally blocked.
-8. **PageTitle (`src/components/shared/PageTitle.tsx`)**: Header bar with title, status filter control, sort/view `HeaderDropdown`s (Portal + `fixed`), expand/collapse subtasks, multi-select, and new-task button. Kanban and Matrix hide expand-subtasks and multi-select buttons.
+8. **PageTitle (`src/components/shared/PageTitle.tsx`)**: Header bar with title, scoped status filter control (+ independent overdue pill), unified display settings popover (view / sort / expand-subtasks via Portal + `fixed`), Organize Workspace button, multi-select, and split new-task / AI intake button. Kanban and Matrix hide expand-subtasks and multi-select buttons.
 
 ---
 
@@ -536,4 +542,3 @@ Implemented across `src-tauri/src/ai/`, `commands/ai_commands.rs` (25 commands),
   - `src/test/components/TaskDetailPanel.switchTask.test.tsx` — No draft bleed across task switches
   - `src/test/visual/` — Snapshot matrix tests (`TaskCard`, `PageStates`, etc.)
 - **Headless UI / Screenshot Harness**: `src-tauri/target/acceptance-tools/ui_harness.mjs` (gitignored) drives headless Edge with mocked Tauri APIs (`drops`, `contrast`, `kandrag`, `shots` scenarios) against `npx vite preview --port 4173 --strictPort --host 127.0.0.1` or an isolated WebView2 dev instance (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`). Demo DB template lives at `scripts/db-backups/demo-db-20260610-235412.db` (baseline date `2026-06-09`, date-shifted via `ui_demo_copy.py` when reshooting `docs/images/` at 1200×800).
-- **Known test caveat**: `src/domain/adapters/memory.ts::today()` currently uses `toISOString().slice(0, 10)`, which can diverge from local date between 00:00 and 08:00 in UTC+8.

@@ -148,16 +148,22 @@ export const useMyDayPlanStore = create<MyDayPlanStore>((set, get) => ({
       set((s) => {
         const session = s.sessions[date];
         if (!session) return s;
+        // 仅保留仍在新候选池内的必做与排除约束，避免切标签范围后残留旧范围 ID 导致生成报错
+        const validCandidateIds = new Set(preview.candidates.map((c) => c.task_id));
+        const mandatory = session.mandatory.filter((id) => validCandidateIds.has(id));
+        const excluded = session.excluded.filter((id) => validCandidateIds.has(id));
         return {
           sessions: {
             ...s.sessions,
             [date]: {
               ...session,
               status: 'ready',
-              // 重新准备作废旧建议(后端同样按日期作废);用户输入保留,生成时后端再校验
+              // 重新准备作废旧建议(后端同样按日期作废);有效用户输入保留
               contextId: preview.context_id,
               preview,
               preparedTagIds: [...(input.tagIds ?? [])].sort(),
+              mandatory,
+              excluded,
               drafts: [],
               assumptions: [],
               notSelected: [],

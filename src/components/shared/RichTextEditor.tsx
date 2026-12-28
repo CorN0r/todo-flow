@@ -247,12 +247,34 @@ function safeSetHTMLContent(editor: ReturnType<typeof useEditor>, html: string) 
   const nodes: ParsedNode[] = [];
   const escapeHtml = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const blockTags = new Set(['p', 'h1', 'h2', 'h3', 'blockquote', 'ul', 'ol', 'pre']);
+  const blockTags = new Set(['p', 'h1', 'h2', 'h3', 'blockquote', 'ul', 'ol', 'pre', 'table']);
   // 行内缓冲:MCP/CLI 写入的详情常为纯文本(文本节点)或行内元素,合并为一个段落,不再被静默丢弃
   let inline = '';
   const flushInline = () => {
     if (inline.trim()) nodes.push({ type: 'p', html: `<p>${inline}</p>` });
     inline = '';
+  };
+  const appendInlineFragment = (container: Node) => {
+    for (const part of Array.from(container.childNodes)) {
+      if (part.nodeType === 3) {
+        const text = (part.textContent || '').replace(/\r\n?/g, '\n');
+        if (text.trim()) inline += escapeHtml(text).replace(/\n/g, '<br>');
+      } else if (part.nodeType === 1) {
+        const partEl = part as HTMLElement;
+        const partTag = partEl.tagName.toLowerCase();
+        if (partTag === 'img') {
+          const src = partEl.getAttribute('src') || '';
+          if (src) {
+            flushInline();
+            nodes.push({ type: 'img', src, alt: partEl.getAttribute('alt') || undefined });
+          }
+        } else if (partEl.querySelector('img')) {
+          appendInlineFragment(partEl);
+        } else {
+          inline += partEl.outerHTML;
+        }
+      }
+    }
   };
   for (const child of Array.from(body.childNodes)) {
     if (child.nodeType === 3) {
@@ -267,9 +289,15 @@ function safeSetHTMLContent(editor: ReturnType<typeof useEditor>, html: string) 
           flushInline();
           nodes.push({ type: 'img', src, alt: el.getAttribute('alt') || undefined });
         }
+      } else if (tag === 'p' && el.querySelector('img')) {
+        flushInline();
+        appendInlineFragment(el);
+        flushInline();
       } else if (blockTags.has(tag)) {
         flushInline();
         nodes.push({ type: 'p', html: el.outerHTML });
+      } else if (el.querySelector('img')) {
+        appendInlineFragment(el);
       } else {
         inline += el.outerHTML;
       }
@@ -311,7 +339,7 @@ const SHARED_EXTENSIONS = (placeholder: string) => [
   Highlight.configure({ multicolor: true }),
   LinkNoTarget.configure({ openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer nofollow' } }),
   LinkClickHandler,
-  Image,
+  Image.configure({ allowBase64: true }),
   ImagePasteHandler,
   ImageSelectionHighlight,
   Table.configure({ resizable: true }),

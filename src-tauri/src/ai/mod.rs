@@ -1,5 +1,5 @@
-/// AI 模型接入模块:配置、凭证、协议适配、请求运行、验证、拆解与采纳。
-/// 契约见 openspec/changes/add-ai-model-access 与 docs/AI_MODEL_ACCESS_DESIGN.md。
+/// AI 模型接入模块:配置、凭证、协议适配、请求运行、验证、拆解、整理与采纳。
+/// 契约见 openspec/specs/ai-model-access 及 CLAUDE.md。
 pub mod adapter;
 pub mod apply;
 pub mod breakdown;

@@ -115,11 +115,11 @@ fn build_user_message(ctx: &BreakdownContext) -> String {
     let mut msg = String::new();
     msg.push_str("任务标题:");
     msg.push_str(&ctx.task_title);
-    msg.push_str("\n");
+    msg.push('\n');
     if !ctx.description_text.is_empty() {
         msg.push_str("任务描述:");
         msg.push_str(&ctx.description_text);
-        msg.push_str("\n");
+        msg.push('\n');
     }
     if !ctx.existing_children.is_empty() {
         msg.push_str("已有子任务(不要重复,新的子任务应与它们互补):\n");

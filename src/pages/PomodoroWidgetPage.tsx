@@ -232,6 +232,16 @@ export function PomodoroWidgetPage() {
 
     void reg<WidgetPomodoroSnapshot>('pomodoro-state', (payload) => {
       setPomo(payload);
+      if (payload && !payload.sessionStartTime) {
+        if (isFullscreenRef.current) {
+          isFullscreenRef.current = false;
+          ignoreMovedUntilRef.current = Date.now() + 800;
+          setIsFullscreen(false);
+          document.body.style.backgroundColor = 'transparent';
+          getCurrentWindow().setFullscreen(false).catch(() => {});
+        }
+        getCurrentWindow().hide().catch(() => {});
+      }
     });
     void reg<{ theme: string }>('theme-changed', (payload) => {
       const next = payload?.theme;
@@ -253,21 +263,8 @@ export function PomodoroWidgetPage() {
     };
   }, [enterFullscreen]);
 
-  useEffect(() => {
-    if (pomo && !pomo.sessionStartTime) {
-      if (isFullscreen) {
-        isFullscreenRef.current = false;
-        ignoreMovedUntilRef.current = Date.now() + 800;
-        setIsFullscreen(false);
-        document.body.style.backgroundColor = 'transparent';
-        getCurrentWindow().setFullscreen(false).catch(() => {});
-      }
-      getCurrentWindow().hide().catch(() => {});
-    }
-  }, [pomo, isFullscreen]);
-
   // ====== 屏幕适配 & 边缘吸附（使用 workArea 尊重任务栏） ======
-  const getScreenBounds = async () => {
+  const getScreenBounds = useCallback(async () => {
     let mon = await currentMonitor();
     if (!mon) {
       const win = getCurrentWindow();
@@ -299,9 +296,9 @@ export function PomodoroWidgetPage() {
       bottom: (area.position.y + area.size.height) / s,
       scale: s,
     };
-  };
+  }, []);
 
-  const snapToEdge = async () => {
+  const snapToEdge = useCallback(async () => {
     if (isFullscreenRef.current) return;
     try {
       const bounds = await getScreenBounds();
@@ -325,9 +322,9 @@ export function PomodoroWidgetPage() {
     } catch {
       /* ignore */
     }
-  };
+  }, [getScreenBounds]);
 
-  const clampInScreen = async (winW: number, winH: number) => {
+  const clampInScreen = useCallback(async (winW: number, winH: number) => {
     if (isFullscreenRef.current) return;
     try {
       const bounds = await getScreenBounds();
@@ -346,7 +343,7 @@ export function PomodoroWidgetPage() {
     } catch {
       /* ignore */
     }
-  };
+  }, [getScreenBounds]);
 
   useEffect(() => {
     let cancelled = false;
@@ -381,13 +378,14 @@ export function PomodoroWidgetPage() {
       unlisten?.();
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [snapToEdge]);
 
+  const sessionStartTime = pomo?.sessionStartTime;
   useEffect(() => {
-    if (pomo && pomo.sessionStartTime && !isFullscreen) {
+    if (sessionStartTime && !isFullscreen) {
       void clampInScreen(208, 212);
     }
-  }, [pomo?.sessionStartTime, isFullscreen]);
+  }, [sessionStartTime, isFullscreen, clampInScreen]);
 
   // 禁用 WebView 原生右键菜单
   useEffect(() => {
