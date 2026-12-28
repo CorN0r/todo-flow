@@ -2683,34 +2683,9 @@ export function OrganizeWorkspace({
         aria-label={contextLabel ? `整理模式 · ${contextLabel}` : '整理模式'}
         className="relative flex flex-col h-full overflow-hidden bg-[var(--surface-window)]"
       >
-        {/* 顶栏原地变形（Morphing Header）：平时筛选栏 ↔ 选中态状态栏 ↔ 拖拽态轻量引导，画布零浮层遮挡 */}
+        {/* 两态顶栏（Morphing Header）：平时（含拖拽中）稳如磐石，仅在选中 1 项或多项时原地变形为状态操作栏 */}
         <header className="shrink-0 min-h-[52px] px-5 py-2.5 border-b border-[var(--line-hairline)] bg-[var(--surface-window)] flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          {activeDragTask ? (
-            <>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: activeDragHasSubtasks
-                      ? 'var(--signal-warning)'
-                      : 'var(--signal-success)',
-                  }}
-                />
-                <span className="text-[13px] font-medium text-[var(--ink-primary)] truncate">
-                  {activeDragHasSubtasks
-                    ? activeDragIds.length > 1
-                      ? `批量拖动 ${activeDragIds.length} 项（含父任务）· 可拖往左侧标签或快捷归类`
-                      : '拖动父任务 · 最多 2 层嵌套，可拖往左侧标签或快捷归类'
-                    : activeDragIds.length > 1
-                      ? `批量拖动 ${activeDragIds.length} 项 · 松手归入父任务、新建父分组或拖往左侧标签`
-                      : `松手归入父任务并排序 · 拖到标签将${effectiveTagMode === 'replace' ? '替换' : '追加'}（Shift 切换）`}
-                </span>
-              </div>
-              <span className="text-[11.5px] text-[var(--ink-tertiary)] shrink-0">
-                Esc 取消拖拽
-              </span>
-            </>
-          ) : effectiveSelectedIds.size > 0 ? (
+          {effectiveSelectedIds.size > 0 ? (
             <div
               data-testid="organize-selection-bar"
               className="w-full flex flex-wrap items-center justify-between gap-2"
